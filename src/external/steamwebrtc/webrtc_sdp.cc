@@ -409,71 +409,35 @@ static void RemoveInvalidRidsFromSimulcast(
 static bool ParseFailed(const std::string& message,
                         size_t line_start,
                         const std::string& description,
-                        SdpParseError* error) {
-  // Get the first line of |message| from |line_start|.
-  std::string first_line;
-  size_t line_end = message.find(kNewLine, line_start);
-  if (line_end != std::string::npos) {
-    if (line_end > 0 && (message.at(line_end - 1) == kReturnChar)) {
-      --line_end;
-    }
-    first_line = message.substr(line_start, (line_end - line_start));
-  } else {
-    first_line = message.substr(line_start);
-  }
-
-  if (error) {
-    error->line = first_line;
-    error->description = description;
-  }
-  RTC_LOG(LS_ERROR) << "Failed to parse: \"" << first_line
-                    << "\". Reason: " << description;
-  return false;
-}
+                        SdpParseError* error) { __builtin_trap() /* STUB: not implemented */; }
 
 // |line| is the failing line. The reason for the failure should be
 // provided in the |description|.
 static bool ParseFailed(const std::string& line,
                         const std::string& description,
-                        SdpParseError* error) {
-  return ParseFailed(line, 0, description, error);
-}
+                        SdpParseError* error) { __builtin_trap() /* STUB: not implemented */; }
 
 // Parses failure where the failing SDP line isn't know or there are multiple
 // failing lines.
-static bool ParseFailed(const std::string& description, SdpParseError* error) {
-  return ParseFailed("", description, error);
-}
+static bool ParseFailed(const std::string& description, SdpParseError* error) { __builtin_trap() /* STUB: not implemented */; }
 
 // |line| is the failing line. The failure is due to the fact that |line|
 // doesn't have |expected_fields| fields.
 static bool ParseFailedExpectFieldNum(const std::string& line,
                                       int expected_fields,
-                                      SdpParseError* error) {
-  rtc::StringBuilder description;
-  description << "Expects " << expected_fields << " fields.";
-  return ParseFailed(line, description.str(), error);
-}
+                                      SdpParseError* error) { __builtin_trap() /* STUB: not implemented */; }
 
 // |line| is the failing line. The failure is due to the fact that |line| has
 // less than |expected_min_fields| fields.
 static bool ParseFailedExpectMinFieldNum(const std::string& line,
                                          int expected_min_fields,
-                                         SdpParseError* error) {
-  rtc::StringBuilder description;
-  description << "Expects at least " << expected_min_fields << " fields.";
-  return ParseFailed(line, description.str(), error);
-}
+                                         SdpParseError* error) { __builtin_trap() /* STUB: not implemented */; }
 
 // |line| is the failing line. The failure is due to the fact that it failed to
 // get the value of |attribute|.
 static bool ParseFailedGetValue(const std::string& line,
                                 const std::string& attribute,
-                                SdpParseError* error) {
-  rtc::StringBuilder description;
-  description << "Failed to get the value of attribute: " << attribute;
-  return ParseFailed(line, description.str(), error);
-}
+                                SdpParseError* error) { __builtin_trap() /* STUB: not implemented */; }
 
 // The line starting at |line_start| of |message| is the failing line. The
 // failure is due to the line type (e.g. the "m" part of the "m-line")
@@ -483,178 +447,59 @@ static bool ParseFailedExpectLine(const std::string& message,
                                   size_t line_start,
                                   const char line_type,
                                   const std::string& line_value,
-                                  SdpParseError* error) {
-  rtc::StringBuilder description;
-  description << "Expect line: " << std::string(1, line_type) << "="
-              << line_value;
-  return ParseFailed(message, line_start, description.str(), error);
-}
+                                  SdpParseError* error) { __builtin_trap() /* STUB: not implemented */; }
 
-static bool AddLine(const std::string& line, std::string* message) {
-  if (!message)
-    return false;
-
-  message->append(line);
-  message->append(kLineBreak);
-  return true;
-}
+static bool AddLine(const std::string& line, std::string* message) { __builtin_trap() /* STUB: not implemented */; }
 
 static bool GetLine(const std::string& message,
                     size_t* pos,
-                    std::string* line) {
-  size_t line_begin = *pos;
-  size_t line_end = message.find(kNewLine, line_begin);
-  if (line_end == std::string::npos) {
-    return false;
-  }
-  // Update the new start position
-  *pos = line_end + 1;
-  if (line_end > 0 && (message.at(line_end - 1) == kReturnChar)) {
-    --line_end;
-  }
-  *line = message.substr(line_begin, (line_end - line_begin));
-  const char* cline = line->c_str();
-  // RFC 4566
-  // An SDP session description consists of a number of lines of text of
-  // the form:
-  // <type>=<value>
-  // where <type> MUST be exactly one case-significant character and
-  // <value> is structured text whose format depends on <type>.
-  // Whitespace MUST NOT be used on either side of the "=" sign.
-  //
-  // However, an exception to the whitespace rule is made for "s=", since
-  // RFC4566 also says:
-  //
-  //   If a session has no meaningful name, the value "s= " SHOULD be used
-  //   (i.e., a single space as the session name).
-  if (line->length() < 3 || !islower(cline[0]) ||
-      cline[1] != kSdpDelimiterEqualChar ||
-      (cline[0] != kLineTypeSessionName &&
-       cline[2] == kSdpDelimiterSpaceChar)) {
-    *pos = line_begin;
-    return false;
-  }
-  return true;
-}
+                    std::string* line) { __builtin_trap() /* STUB: not implemented */; }
 
 // Init |os| to "|type|=|value|".
 static void InitLine(const char type,
                      const std::string& value,
-                     rtc::StringBuilder* os) {
-  os->Clear();
-  *os << std::string(1, type) << kSdpDelimiterEqual << value;
-}
+                     rtc::StringBuilder* os) { __builtin_trap() /* STUB: not implemented */; }
 
 // Init |os| to "a=|attribute|".
-static void InitAttrLine(const std::string& attribute, rtc::StringBuilder* os) {
-  InitLine(kLineTypeAttributes, attribute, os);
-}
+static void InitAttrLine(const std::string& attribute, rtc::StringBuilder* os) { __builtin_trap() /* STUB: not implemented */; }
 
 // Writes a SDP attribute line based on |attribute| and |value| to |message|.
 static void AddAttributeLine(const std::string& attribute,
                              int value,
-                             std::string* message) {
-  rtc::StringBuilder os;
-  InitAttrLine(attribute, &os);
-  os << kSdpDelimiterColon << value;
-  AddLine(os.str(), message);
-}
+                             std::string* message) { __builtin_trap() /* STUB: not implemented */; }
 
 static bool IsLineType(const std::string& message,
                        const char type,
-                       size_t line_start) {
-  if (message.size() < line_start + kLinePrefixLength) {
-    return false;
-  }
-  const char* cmessage = message.c_str();
-  return (cmessage[line_start] == type &&
-          cmessage[line_start + 1] == kSdpDelimiterEqualChar);
-}
+                       size_t line_start) { __builtin_trap() /* STUB: not implemented */; }
 
-static bool IsLineType(const std::string& line, const char type) {
-  return IsLineType(line, type, 0);
-}
+static bool IsLineType(const std::string& line, const char type) { __builtin_trap() /* STUB: not implemented */; }
 
 static bool GetLineWithType(const std::string& message,
                             size_t* pos,
                             std::string* line,
-                            const char type) {
-  if (!IsLineType(message, type, *pos)) {
-    return false;
-  }
-
-  if (!GetLine(message, pos, line))
-    return false;
-
-  return true;
-}
+                            const char type) { __builtin_trap() /* STUB: not implemented */; }
 
 static bool HasAttribute(const std::string& line,
-                         const std::string& attribute) {
-  if (line.compare(kLinePrefixLength, attribute.size(), attribute) == 0) {
-    // Make sure that the match is not only a partial match. If length of
-    // strings doesn't match, the next character of the line must be ':' or ' '.
-    // This function is also used for media descriptions (e.g., "m=audio 9..."),
-    // hence the need to also allow space in the end.
-    RTC_CHECK_LE(kLinePrefixLength + attribute.size(), line.size());
-    if ((kLinePrefixLength + attribute.size()) == line.size() ||
-        line[kLinePrefixLength + attribute.size()] == kSdpDelimiterColonChar ||
-        line[kLinePrefixLength + attribute.size()] == kSdpDelimiterSpaceChar) {
-      return true;
-    }
-  }
-  return false;
-}
+                         const std::string& attribute) { __builtin_trap() /* STUB: not implemented */; }
 
 static bool AddSsrcLine(uint32_t ssrc_id,
                         const std::string& attribute,
                         const std::string& value,
-                        std::string* message) {
-  // RFC 5576
-  // a=ssrc:<ssrc-id> <attribute>:<value>
-  rtc::StringBuilder os;
-  InitAttrLine(kAttributeSsrc, &os);
-  os << kSdpDelimiterColon << ssrc_id << kSdpDelimiterSpace << attribute
-     << kSdpDelimiterColon << value;
-  return AddLine(os.str(), message);
-}
+                        std::string* message) { __builtin_trap() /* STUB: not implemented */; }
 
 // Get value only from <attribute>:<value>.
 static bool GetValue(const std::string& message,
                      const std::string& attribute,
                      std::string* value,
-                     SdpParseError* error) {
-  std::string leftpart;
-  if (!rtc::tokenize_first(message, kSdpDelimiterColonChar, &leftpart, value)) {
-    return ParseFailedGetValue(message, attribute, error);
-  }
-  // The left part should end with the expected attribute.
-  if (leftpart.length() < attribute.length() ||
-      leftpart.compare(leftpart.length() - attribute.length(),
-                       attribute.length(), attribute) != 0) {
-    return ParseFailedGetValue(message, attribute, error);
-  }
-  return true;
-}
+                     SdpParseError* error) { __builtin_trap() /* STUB: not implemented */; }
 
-static bool CaseInsensitiveFind(std::string str1, std::string str2) {
-  absl::c_transform(str1, str1.begin(), ::tolower);
-  absl::c_transform(str2, str2.begin(), ::tolower);
-  return str1.find(str2) != std::string::npos;
-}
+static bool CaseInsensitiveFind(std::string str1, std::string str2) { __builtin_trap() /* STUB: not implemented */; }
 
 template <class T>
 static bool GetValueFromString(const std::string& line,
                                const std::string& s,
                                T* t,
-                               SdpParseError* error) {
-  if (!rtc::FromString(s, t)) {
-    rtc::StringBuilder description;
-    description << "Invalid value: " << s << ".";
-    return ParseFailed(line, description.str(), error);
-  }
-  return true;
-}
+                               SdpParseError* error) { __builtin_trap() /* STUB: not implemented */; }
 
 /* STEAMNETWORKINGSOCKETSHACK
 
@@ -767,19 +612,7 @@ static const int kPreferenceHost = 1;
 static const int kPreferenceReflexive = 2;
 static const int kPreferenceRelayed = 3;
 
-static int GetCandidatePreferenceFromType(const std::string& type) {
-  int preference = kPreferenceUnknown;
-  if (type == cricket::LOCAL_PORT_TYPE) {
-    preference = kPreferenceHost;
-  } else if (type == cricket::STUN_PORT_TYPE) {
-    preference = kPreferenceReflexive;
-  } else if (type == cricket::RELAY_PORT_TYPE) {
-    preference = kPreferenceRelayed;
-  } else {
-    RTC_NOTREACHED();
-  }
-  return preference;
-}
+static int GetCandidatePreferenceFromType(const std::string& type) { __builtin_trap() /* STUB: not implemented */; }
 
 // Get ip and port of the default destination from the |candidates| with the
 // given value of |component_id|. The default candidate should be the one most
@@ -792,80 +625,17 @@ static void GetDefaultDestination(const std::vector<Candidate>& candidates,
                                   int component_id,
                                   std::string* port,
                                   std::string* ip,
-                                  std::string* addr_type) {
-  *addr_type = kConnectionIpv4Addrtype;
-  *port = kDummyPort;
-  *ip = kDummyAddress;
-  int current_preference = kPreferenceUnknown;
-  int current_family = AF_UNSPEC;
-  for (const Candidate& candidate : candidates) {
-    if (candidate.component() != component_id) {
-      continue;
-    }
-    // Default destination should be UDP only.
-    if (candidate.protocol() != cricket::UDP_PROTOCOL_NAME) {
-      continue;
-    }
-    const int preference = GetCandidatePreferenceFromType(candidate.type());
-    const int family = candidate.address().ipaddr().family();
-    // See if this candidate is more preferable then the current one if it's the
-    // same family. Or if the current family is IPv4 already so we could safely
-    // ignore all IPv6 ones. WebRTC bug 4269.
-    // http://code.google.com/p/webrtc/issues/detail?id=4269
-    if ((preference <= current_preference && current_family == family) ||
-        (current_family == AF_INET && family == AF_INET6)) {
-      continue;
-    }
-    if (family == AF_INET) {
-      addr_type->assign(kConnectionIpv4Addrtype);
-    } else if (family == AF_INET6) {
-      addr_type->assign(kConnectionIpv6Addrtype);
-    }
-    current_preference = preference;
-    current_family = family;
-    *port = candidate.address().PortAsString();
-    *ip = candidate.address().ipaddr().ToString();
-  }
-}
+                                  std::string* addr_type) { __builtin_trap() /* STUB: not implemented */; }
 
 // Gets "a=rtcp" line if found default RTCP candidate from |candidates|.
-static std::string GetRtcpLine(const std::vector<Candidate>& candidates) {
-  std::string rtcp_line, rtcp_port, rtcp_ip, addr_type;
-  GetDefaultDestination(candidates, ICE_CANDIDATE_COMPONENT_RTCP, &rtcp_port,
-                        &rtcp_ip, &addr_type);
-  // Found default RTCP candidate.
-  // RFC 5245
-  // If the agent is utilizing RTCP, it MUST encode the RTCP candidate
-  // using the a=rtcp attribute as defined in RFC 3605.
-
-  // RFC 3605
-  // rtcp-attribute =  "a=rtcp:" port  [nettype space addrtype space
-  // connection-address] CRLF
-  rtc::StringBuilder os;
-  InitAttrLine(kAttributeRtcp, &os);
-  os << kSdpDelimiterColon << rtcp_port << " " << kConnectionNettype << " "
-     << addr_type << " " << rtcp_ip;
-  rtcp_line = os.str();
-  return rtcp_line;
-}
+static std::string GetRtcpLine(const std::vector<Candidate>& candidates) { __builtin_trap() /* STUB: not implemented */; }
 
 // Get candidates according to the mline index from SessionDescriptionInterface.
 static void GetCandidatesByMindex(const SessionDescriptionInterface& desci,
                                   int mline_index,
-                                  std::vector<Candidate>* candidates) {
-  if (!candidates) {
-    return;
-  }
-  const IceCandidateCollection* cc = desci.candidates(mline_index);
-  for (size_t i = 0; i < cc->count(); ++i) {
-    const IceCandidateInterface* candidate = cc->at(i);
-    candidates->push_back(candidate->candidate());
-  }
-}
+                                  std::vector<Candidate>* candidates) { __builtin_trap() /* STUB: not implemented */; }
 
-static bool IsValidPort(int port) {
-  return port >= 0 && port <= 65535;
-}
+static bool IsValidPort(int port) { __builtin_trap() /* STUB: not implemented */; }
 
 /* STEAMNETWORKINGSOCKETSHACK
 std::string SdpSerialize(const JsepSessionDescription& jdesc) {
@@ -963,23 +733,10 @@ STEAMNETWORKINGSOCKETSHACK */
 
 // Serializes the passed in IceCandidateInterface to a SDP string.
 // candidate - The candidate to be serialized.
-std::string SdpSerializeCandidate(const IceCandidateInterface& candidate) {
-  return SdpSerializeCandidate(candidate.candidate());
-}
+std::string SdpSerializeCandidate(const IceCandidateInterface& candidate) { __builtin_trap() /* STUB: not implemented */; }
 
 // Serializes a cricket Candidate.
-std::string SdpSerializeCandidate(const cricket::Candidate& candidate) {
-  std::string message;
-  std::vector<cricket::Candidate> candidates(1, candidate);
-  BuildCandidate(candidates, true, &message);
-  // From WebRTC draft section 4.8.1.1 candidate-attribute will be
-  // just candidate:<candidate> not a=candidate:<blah>CRLF
-  RTC_DCHECK(message.find("a=") == 0);
-  message.erase(0, 2);
-  RTC_DCHECK(message.find(kLineBreak) == message.size() - 2);
-  message.resize(message.size() - 2);
-  return message;
-}
+std::string SdpSerializeCandidate(const cricket::Candidate& candidate) { __builtin_trap() /* STUB: not implemented */; }
 
 /* STEAMNETWORKINGSOCKETSHACK
 bool SdpDeserialize(const std::string& message,
@@ -1019,282 +776,29 @@ STEAMNETWORKINGSOCKETSHACK */
 
 bool SdpDeserializeCandidate(const std::string& message,
                              JsepIceCandidate* jcandidate,
-                             SdpParseError* error) {
-  RTC_DCHECK(jcandidate != NULL);
-  Candidate candidate;
-  if (!ParseCandidate(message, &candidate, error, true)) {
-    return false;
-  }
-  jcandidate->SetCandidate(candidate);
-  return true;
-}
+                             SdpParseError* error) { __builtin_trap() /* STUB: not implemented */; }
 
 bool SdpDeserializeCandidate(const std::string& transport_name,
                              const std::string& message,
                              cricket::Candidate* candidate,
-                             SdpParseError* error) {
-  RTC_DCHECK(candidate != nullptr);
-  if (!ParseCandidate(message, candidate, error, true)) {
-    return false;
-  }
-  candidate->set_transport_name(transport_name);
-  return true;
-}
+                             SdpParseError* error) { __builtin_trap() /* STUB: not implemented */; }
 
 bool ParseCandidate(const std::string& message,
                     Candidate* candidate,
                     SdpParseError* error,
-                    bool is_raw) {
-  RTC_DCHECK(candidate != NULL);
-
-  // Get the first line from |message|.
-  std::string first_line = message;
-  size_t pos = 0;
-  GetLine(message, &pos, &first_line);
-
-  // Makes sure |message| contains only one line.
-  if (message.size() > first_line.size()) {
-    std::string left, right;
-    if (rtc::tokenize_first(message, kNewLineChar, &left, &right) &&
-        !right.empty()) {
-      return ParseFailed(message, 0, "Expect one line only", error);
-    }
-  }
-
-  // From WebRTC draft section 4.8.1.1 candidate-attribute should be
-  // candidate:<candidate> when trickled, but we still support
-  // a=candidate:<blah>CRLF for backward compatibility and for parsing a line
-  // from the SDP.
-  if (IsLineType(first_line, kLineTypeAttributes)) {
-    first_line = first_line.substr(kLinePrefixLength);
-  }
-
-  std::string attribute_candidate;
-  std::string candidate_value;
-
-  // |first_line| must be in the form of "candidate:<value>".
-  if (!rtc::tokenize_first(first_line, kSdpDelimiterColonChar,
-                           &attribute_candidate, &candidate_value) ||
-      attribute_candidate != kAttributeCandidate) {
-    if (is_raw) {
-      rtc::StringBuilder description;
-      description << "Expect line: " << kAttributeCandidate
-                  << ":"
-                     "<candidate-str>";
-      return ParseFailed(first_line, 0, description.str(), error);
-    } else {
-      return ParseFailedExpectLine(first_line, 0, kLineTypeAttributes,
-                                   kAttributeCandidate, error);
-    }
-  }
-
-  std::vector<std::string> fields;
-  rtc::split(candidate_value, kSdpDelimiterSpaceChar, &fields);
-
-  // RFC 5245
-  // a=candidate:<foundation> <component-id> <transport> <priority>
-  // <connection-address> <port> typ <candidate-types>
-  // [raddr <connection-address>] [rport <port>]
-  // *(SP extension-att-name SP extension-att-value)
-  const size_t expected_min_fields = 8;
-  if (fields.size() < expected_min_fields ||
-      (fields[6] != kAttributeCandidateTyp)) {
-    return ParseFailedExpectMinFieldNum(first_line, expected_min_fields, error);
-  }
-  const std::string& foundation = fields[0];
-
-  int component_id = 0;
-  if (!GetValueFromString(first_line, fields[1], &component_id, error)) {
-    return false;
-  }
-  const std::string& transport = fields[2];
-  uint32_t priority = 0;
-  if (!GetValueFromString(first_line, fields[3], &priority, error)) {
-    return false;
-  }
-  const std::string& connection_address = fields[4];
-  int port = 0;
-  if (!GetValueFromString(first_line, fields[5], &port, error)) {
-    return false;
-  }
-  if (!IsValidPort(port)) {
-    return ParseFailed(first_line, "Invalid port number.", error);
-  }
-  SocketAddress address(connection_address, port);
-
-  cricket::ProtocolType protocol;
-  if (!StringToProto(transport.c_str(), &protocol)) {
-    return ParseFailed(first_line, "Unsupported transport type.", error);
-  }
-  bool tcp_protocol = false;
-  switch (protocol) {
-    // Supported protocols.
-    case cricket::PROTO_UDP:
-      break;
-    case cricket::PROTO_TCP:
-    case cricket::PROTO_SSLTCP:
-      tcp_protocol = true;
-      break;
-    default:
-      return ParseFailed(first_line, "Unsupported transport type.", error);
-  }
-
-  std::string candidate_type;
-  const std::string& type = fields[7];
-  if (type == kCandidateHost) {
-    candidate_type = cricket::LOCAL_PORT_TYPE;
-  } else if (type == kCandidateSrflx) {
-    candidate_type = cricket::STUN_PORT_TYPE;
-  } else if (type == kCandidateRelay) {
-    candidate_type = cricket::RELAY_PORT_TYPE;
-  } else if (type == kCandidatePrflx) {
-    candidate_type = cricket::PRFLX_PORT_TYPE;
-  } else {
-    return ParseFailed(first_line, "Unsupported candidate type.", error);
-  }
-
-  size_t current_position = expected_min_fields;
-  SocketAddress related_address;
-  // The 2 optional fields for related address
-  // [raddr <connection-address>] [rport <port>]
-  if (fields.size() >= (current_position + 2) &&
-      fields[current_position] == kAttributeCandidateRaddr) {
-    related_address.SetIP(fields[++current_position]);
-    ++current_position;
-  }
-  if (fields.size() >= (current_position + 2) &&
-      fields[current_position] == kAttributeCandidateRport) {
-    int port = 0;
-    if (!GetValueFromString(first_line, fields[++current_position], &port,
-                            error)) {
-      return false;
-    }
-    if (!IsValidPort(port)) {
-      return ParseFailed(first_line, "Invalid port number.", error);
-    }
-    related_address.SetPort(port);
-    ++current_position;
-  }
-
-  // If this is a TCP candidate, it has additional extension as defined in
-  // RFC 6544.
-  std::string tcptype;
-  if (fields.size() >= (current_position + 2) &&
-      fields[current_position] == kTcpCandidateType) {
-    tcptype = fields[++current_position];
-    ++current_position;
-
-    if (tcptype != cricket::TCPTYPE_ACTIVE_STR &&
-        tcptype != cricket::TCPTYPE_PASSIVE_STR &&
-        tcptype != cricket::TCPTYPE_SIMOPEN_STR) {
-      return ParseFailed(first_line, "Invalid TCP candidate type.", error);
-    }
-
-    if (!tcp_protocol) {
-      return ParseFailed(first_line, "Invalid non-TCP candidate", error);
-    }
-  } else if (tcp_protocol) {
-    // We allow the tcptype to be missing, for backwards compatibility,
-    // treating it as a passive candidate.
-    // TODO(bugs.webrtc.org/11466): Treat a missing tcptype as an error?
-    tcptype = cricket::TCPTYPE_PASSIVE_STR;
-  }
-
-  // Extension
-  // Though non-standard, we support the ICE ufrag and pwd being signaled on
-  // the candidate to avoid issues with confusing which generation a candidate
-  // belongs to when trickling multiple generations at the same time.
-  std::string username;
-  std::string password;
-  uint32_t generation = 0;
-  uint16_t network_id = 0;
-  uint16_t network_cost = 0;
-  for (size_t i = current_position; i + 1 < fields.size(); ++i) {
-    // RFC 5245
-    // *(SP extension-att-name SP extension-att-value)
-    if (fields[i] == kAttributeCandidateGeneration) {
-      if (!GetValueFromString(first_line, fields[++i], &generation, error)) {
-        return false;
-      }
-    } else if (fields[i] == kAttributeCandidateUfrag) {
-      username = fields[++i];
-    } else if (fields[i] == kAttributeCandidatePwd) {
-      password = fields[++i];
-    } else if (fields[i] == kAttributeCandidateNetworkId) {
-      if (!GetValueFromString(first_line, fields[++i], &network_id, error)) {
-        return false;
-      }
-    } else if (fields[i] == kAttributeCandidateNetworkCost) {
-      if (!GetValueFromString(first_line, fields[++i], &network_cost, error)) {
-        return false;
-      }
-      network_cost = std::min(network_cost, rtc::kNetworkCostMax);
-    } else {
-      // Skip the unknown extension.
-      ++i;
-    }
-  }
-
-  *candidate = Candidate(component_id, cricket::ProtoToString(protocol),
-                         address, priority, username, password, candidate_type,
-                         generation, foundation, network_id, network_cost);
-  candidate->set_related_address(related_address);
-  candidate->set_tcptype(tcptype);
-  return true;
-}
+                    bool is_raw) { __builtin_trap() /* STUB: not implemented */; }
 
 bool ParseIceOptions(const std::string& line,
                      std::vector<std::string>* transport_options,
-                     SdpParseError* error) {
-  std::string ice_options;
-  if (!GetValue(line, kAttributeIceOption, &ice_options, error)) {
-    return false;
-  }
-  std::vector<std::string> fields;
-  rtc::split(ice_options, kSdpDelimiterSpaceChar, &fields);
-  for (size_t i = 0; i < fields.size(); ++i) {
-    transport_options->push_back(fields[i]);
-  }
-  return true;
-}
+                     SdpParseError* error) { __builtin_trap() /* STUB: not implemented */; }
 
 bool ParseSctpPort(const std::string& line,
                    int* sctp_port,
-                   SdpParseError* error) {
-  // draft-ietf-mmusic-sctp-sdp-26
-  // a=sctp-port
-  std::vector<std::string> fields;
-  const size_t expected_min_fields = 2;
-  rtc::split(line.substr(kLinePrefixLength), kSdpDelimiterColonChar, &fields);
-  if (fields.size() < expected_min_fields) {
-    fields.resize(0);
-    rtc::split(line.substr(kLinePrefixLength), kSdpDelimiterSpaceChar, &fields);
-  }
-  if (fields.size() < expected_min_fields) {
-    return ParseFailedExpectMinFieldNum(line, expected_min_fields, error);
-  }
-  if (!rtc::FromString(fields[1], sctp_port)) {
-    return ParseFailed(line, "Invalid sctp port value.", error);
-  }
-  return true;
-}
+                   SdpParseError* error) { __builtin_trap() /* STUB: not implemented */; }
 
 bool ParseSctpMaxMessageSize(const std::string& line,
                              int* max_message_size,
-                             SdpParseError* error) {
-  // draft-ietf-mmusic-sctp-sdp-26
-  // a=max-message-size:199999
-  std::vector<std::string> fields;
-  const size_t expected_min_fields = 2;
-  rtc::split(line.substr(kLinePrefixLength), kSdpDelimiterColonChar, &fields);
-  if (fields.size() < expected_min_fields) {
-    return ParseFailedExpectMinFieldNum(line, expected_min_fields, error);
-  }
-  if (!rtc::FromString(fields[1], max_message_size)) {
-    return ParseFailed(line, "Invalid SCTP max message size.", error);
-  }
-  return true;
-}
+                             SdpParseError* error) { __builtin_trap() /* STUB: not implemented */; }
 
 /* STEAMNETWORKINGSOCKETSHACK
 bool ParseExtmap(const std::string& line,
@@ -1873,27 +1377,11 @@ void AddRtcpFbLines(const T& codec, std::string* message) {
 
 STEAMNETWORKINGSOCKETSHACK */
 
-bool GetMinValue(const std::vector<int>& values, int* value) {
-  if (values.empty()) {
-    return false;
-  }
-  auto it = absl::c_min_element(values);
-  *value = *it;
-  return true;
-}
+bool GetMinValue(const std::vector<int>& values, int* value) { __builtin_trap() /* STUB: not implemented */; }
 
 bool GetParameter(const std::string& name,
                   const cricket::CodecParameterMap& params,
-                  int* value) {
-  std::map<std::string, std::string>::const_iterator found = params.find(name);
-  if (found == params.end()) {
-    return false;
-  }
-  if (!rtc::FromString(found->second, value)) {
-    return false;
-  }
-  return true;
-}
+                  int* value) { __builtin_trap() /* STUB: not implemented */; }
 
 /* STEAMNETWORKINGSOCKETSHACK
 
@@ -1984,88 +1472,10 @@ STEAMNETWORKINGSOCKETSHACK */
 
 void BuildCandidate(const std::vector<Candidate>& candidates,
                     bool include_ufrag,
-                    std::string* message) {
-  rtc::StringBuilder os;
-
-  for (const Candidate& candidate : candidates) {
-    // RFC 5245
-    // a=candidate:<foundation> <component-id> <transport> <priority>
-    // <connection-address> <port> typ <candidate-types>
-    // [raddr <connection-address>] [rport <port>]
-    // *(SP extension-att-name SP extension-att-value)
-    std::string type;
-    // Map the cricket candidate type to "host" / "srflx" / "prflx" / "relay"
-    if (candidate.type() == cricket::LOCAL_PORT_TYPE) {
-      type = kCandidateHost;
-    } else if (candidate.type() == cricket::STUN_PORT_TYPE) {
-      type = kCandidateSrflx;
-    } else if (candidate.type() == cricket::RELAY_PORT_TYPE) {
-      type = kCandidateRelay;
-    } else if (candidate.type() == cricket::PRFLX_PORT_TYPE) {
-      type = kCandidatePrflx;
-      // Peer reflexive candidate may be signaled for being removed.
-    } else {
-      RTC_NOTREACHED();
-      // Never write out candidates if we don't know the type.
-      continue;
-    }
-
-    InitAttrLine(kAttributeCandidate, &os);
-    os << kSdpDelimiterColon << candidate.foundation() << " "
-       << candidate.component() << " " << candidate.protocol() << " "
-       << candidate.priority() << " "
-       << (candidate.address().ipaddr().IsNil()
-               ? candidate.address().hostname()
-               : candidate.address().ipaddr().ToString())
-       << " " << candidate.address().PortAsString() << " "
-       << kAttributeCandidateTyp << " " << type << " ";
-
-    // Related address
-    if (!candidate.related_address().IsNil()) {
-      os << kAttributeCandidateRaddr << " "
-         << candidate.related_address().ipaddr().ToString() << " "
-         << kAttributeCandidateRport << " "
-         << candidate.related_address().PortAsString() << " ";
-    }
-
-    // Note that we allow the tcptype to be missing, for backwards
-    // compatibility; the implementation treats this as a passive candidate.
-    // TODO(bugs.webrtc.org/11466): Treat a missing tcptype as an error?
-    if (candidate.protocol() == cricket::TCP_PROTOCOL_NAME &&
-        !candidate.tcptype().empty()) {
-      os << kTcpCandidateType << " " << candidate.tcptype() << " ";
-    }
-
-    // Extensions
-    os << kAttributeCandidateGeneration << " " << candidate.generation();
-    if (include_ufrag && !candidate.username().empty()) {
-      os << " " << kAttributeCandidateUfrag << " " << candidate.username();
-    }
-    if (candidate.network_id() > 0) {
-      os << " " << kAttributeCandidateNetworkId << " "
-         << candidate.network_id();
-    }
-    if (candidate.network_cost() > 0) {
-      os << " " << kAttributeCandidateNetworkCost << " "
-         << candidate.network_cost();
-    }
-
-    AddLine(os.str(), message);
-  }
-}
+                    std::string* message) { __builtin_trap() /* STUB: not implemented */; }
 
 void BuildIceOptions(const std::vector<std::string>& transport_options,
-                     std::string* message) {
-  if (!transport_options.empty()) {
-    rtc::StringBuilder os;
-    InitAttrLine(kAttributeIceOption, &os);
-    os << kSdpDelimiterColon << transport_options[0];
-    for (size_t i = 1; i < transport_options.size(); ++i) {
-      os << kSdpDelimiterSpace << transport_options[i];
-    }
-    AddLine(os.str(), message);
-  }
-}
+                     std::string* message) { __builtin_trap() /* STUB: not implemented */; }
 
 /* STEAMNETWORKINGSOCKETSHACK
 

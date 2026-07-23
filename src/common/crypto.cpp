@@ -29,80 +29,12 @@
   } while(0)
 
 uint64_t CCrypto::SipHash( const void *data, size_t inlen, const CCrypto::SipHashKey_t &k )
-{
-  const uint8_t *in = (const uint8_t *)data;
-
-  /* "somepseudorandomlygeneratedbytes" */
-  uint64_t v0 = 0x736f6d6570736575ULL;
-  uint64_t v1 = 0x646f72616e646f6dULL;
-  uint64_t v2 = 0x6c7967656e657261ULL;
-  uint64_t v3 = 0x7465646279746573ULL;
-  uint64_t b;
-  uint64_t k0 = k[0];
-  uint64_t k1 = k[1];
-  uint64_t m;
-  int i;
-  const uint8_t *end = in + inlen - ( inlen % sizeof( uint64_t ) );
-  const int left = inlen & 7;
-  b = ( ( uint64_t )inlen ) << 56;
-  v3 ^= k1;
-  v2 ^= k0;
-  v1 ^= k1;
-  v0 ^= k0;
-
-  for ( ; in != end; in += 8 )
-  {
-    m = U8TO64_LE( in );
-    v3 ^= m;
-
-    //TRACE;
-    for( i=0; i<cROUNDS; ++i ) SIPROUND;
-
-    v0 ^= m;
-  }
-
-  switch( left )
-  {
-  case 7: b |= ( ( uint64_t )in[ 6] )  << 48;
- // FALLTHROUGH
-  case 6: b |= ( ( uint64_t )in[ 5] )  << 40;
- // FALLTHROUGH
-  case 5: b |= ( ( uint64_t )in[ 4] )  << 32;
- // FALLTHROUGH
-  case 4: b |= ( ( uint64_t )in[ 3] )  << 24;
- // FALLTHROUGH
-  case 3: b |= ( ( uint64_t )in[ 2] )  << 16;
- // FALLTHROUGH
-  case 2: b |= ( ( uint64_t )in[ 1] )  <<  8;
- // FALLTHROUGH
-  case 1: b |= ( ( uint64_t )in[ 0] ); break;
- // FALLTHROUGH
-  case 0: break;
-  }
-
-
-  v3 ^= b;
-
-  //TRACE;
-  for( i=0; i<cROUNDS; ++i ) SIPROUND;
-
-  v0 ^= b;
-
-  v2 ^= 0xff;
-
-  //TRACE;
-  for( i=0; i<dROUNDS; ++i ) SIPROUND;
-
-  b = v0 ^ v1 ^ v2  ^ v3;
-
-  return b;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 #ifdef DBGFLAG_VALIDATE
 //-----------------------------------------------------------------------------
 // Purpose: validates memory structures
 //-----------------------------------------------------------------------------
 void CCrypto::ValidateStatics( CValidator &validator, const char *pchName )
-{
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 #endif // DBGFLAG_VALIDATE

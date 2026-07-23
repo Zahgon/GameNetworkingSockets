@@ -28,8 +28,8 @@
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
-ISteamNetworkingSockets::~ISteamNetworkingSockets() {}
-ISteamNetworkingUtils::~ISteamNetworkingUtils() {}
+ISteamNetworkingSockets::~ISteamNetworkingSockets() { __builtin_trap() /* STUB: not implemented */; }
+ISteamNetworkingUtils::~ISteamNetworkingUtils() { __builtin_trap() /* STUB: not implemented */; }
 
 // Put everything in a namespace, so we don't violate the one definition rule
 namespace SteamNetworkingSocketsLib {
@@ -698,1136 +698,155 @@ bool CSteamNetworkingSockets::GetCertificateRequest( int *pcbBlob, void *pBlob, 
 }
 
 bool CSteamNetworkingSockets::SetCertificate( const void *pCertificate, int cbCertificate, SteamNetworkingErrMsg &errMsg )
-{
-	SteamNetworkingGlobalLock scopeLock( "SetCertificate" );
-	int nIdentitySetFlags = 0; // Allowing any reading/writing to the durable cache as appropriate
-	return InternalSetCertificate( pCertificate, cbCertificate, errMsg, nIdentitySetFlags );
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 bool CSteamNetworkingSockets::InternalSetCertificate( const void *pCertificate, int cbCertificate, SteamNetworkingErrMsg &errMsg, int nIdentitySetFlags )
-{
- 	SteamNetworkingGlobalLock::AssertHeldByCurrentThread( "InternalSetCertificate" );
-
-	// Crack the blob
-	CMsgSteamDatagramCertificateSigned msgCertSigned;
-	if ( !msgCertSigned.ParseFromArray( pCertificate, cbCertificate ) )
-	{
-		V_strcpy_safe( errMsg, "CMsgSteamDatagramCertificateSigned failed protobuf parse" );
-		return false;
-	}
-
-	// Crack the cert, and check the signature.  If *we* aren't even willing
-	// to trust it, assume that our peers won't either
-	CMsgSteamDatagramCertificate msgCert;
-	time_t authTime = m_pSteamNetworkingUtils->GetTimeSecure();
-	const CertAuthScope *pAuthScope = CertStore_CheckCert( msgCertSigned, msgCert, authTime, errMsg );
-	if ( !pAuthScope )
-	{
-		SpewWarning( "SetCertificate: We are not currently able to verify our own cert!  %s.  Continuing anyway!", errMsg );
-	}
-
-	// Extract the identity from the cert
-	SteamNetworkingErrMsg tempErrMsg;
-	SteamNetworkingIdentity certIdentity;
-	int r = SteamNetworkingIdentityFromCert( certIdentity, msgCert, tempErrMsg );
-	if ( r < 0 )
-	{
-		V_sprintf_safe( errMsg, "Cert has invalid identity.  %s", tempErrMsg );
-		return false;
-	}
-
-	// If we already have an identity, it must match the cert
-	bool bSetIdentity = false;
-	if ( m_identity.IsInvalid() || m_identity.IsLocalHost() )
-	{
-		bSetIdentity = true;
-	}
-	else if ( !( m_identity == certIdentity ) )
-	{
-		V_sprintf_safe( errMsg, "Cert is for identity '%s'.  We are '%s'", SteamNetworkingIdentityRender( certIdentity ).c_str(), SteamNetworkingIdentityRender( m_identity ).c_str() );
-		return false;
-	}
-
-	// We currently only support one key type
-	if ( msgCert.key_type() != CMsgSteamDatagramCertificate_EKeyType_ED25519 || msgCert.key_data().size() != 32 )
-	{
-		V_strcpy_safe( errMsg, "Cert has invalid public key" );
-		return false;
-	}
-
-	// FIXME - should we check if we already have a newer, equivalent cert?
-
-	// Does cert contain a private key?
-	if ( msgCertSigned.has_private_key_data() )
-	{
-		// The degree to which the key is actually "private" is not
-		// really known to us.  However there are some use cases where
-		// we will accept a cert
-		const std::string &private_key_data = msgCertSigned.private_key_data();
-		if ( m_keyPrivateKey.IsValid() )
-		{
-
-			// We already chose a private key, so the cert must match.
-			// For the most common use cases, we choose a private
-			// key and it never leaves the current process.
-			if ( !m_keyPrivateKey.BMatchesRawData( private_key_data.data(), private_key_data.length() ) )
-			{
-				V_strcpy_safe( errMsg, "Private key mismatch" );
-				return false;
-			}
-		}
-		else
-		{
-			// We haven't chosen a private key yet, so we'll accept this one.
-			if ( !m_keyPrivateKey.SetRawDataFromStdString( private_key_data ) )
-			{
-				V_strcpy_safe( errMsg, "Invalid private key" );
-				return false;
-			}
-		}
-	}
-	else if ( !m_keyPrivateKey.IsValid() )
-	{
-		// WAT
-		V_strcpy_safe( errMsg, "Cannot set cert.  No private key?" );
-		return false;
-	}
-
-	// Make sure the cert actually matches our public key.
-	if ( memcmp( msgCert.key_data().c_str(), m_keyPrivateKey.GetPublicKeyRawData(), 32 ) != 0 )
-	{
-		V_strcpy_safe( errMsg, "Cert public key does not match our private key" );
-		return false;
-	}
-
-	// Make sure the cert authorizes us for the App we think we are running
-	AppId_t nAppID = m_pSteamNetworkingUtils->GetAppID();
-	if ( !CheckCertAppID( msgCert, pAuthScope, nAppID, tempErrMsg ) )
-	{
-		V_sprintf_safe( errMsg, "Cert does not authorize us for App %u", nAppID );
-		return false;
-	}
-
-	// If we don't know our identity, then set it now.  Otherwise,
-	// it better match.
-	if ( bSetIdentity )
-	{
-		m_identity = certIdentity;
-		SpewMsg( "Local identity established from certificate.  We are '%s'\n", SteamNetworkingIdentityRender( m_identity ).c_str() );
-	}
-
-	// Save it off
-	m_msgSignedCert = std::move( msgCertSigned );
-	m_msgCert = std::move( msgCert );
-	// If shouldn't already be expired.
-	AssertMsg( GetSecondsUntilCertExpiry() > 0, "Cert already invalid / expired?" );
-
-	// If we just got our identity, let derived classes take action.  But our caller is
-	// setting a specific cert, so don't try to load any other cert from the cache
-	if ( bSetIdentity )
-		InternalOnGotIdentity( nIdentitySetFlags | k_nIdentitySetFlag_NoLoadCert );
-
-	// We've got a valid cert
-	SetCertStatus( k_ESteamNetworkingAvailability_Current, "OK" );
-
-	// Make sure we have everything else we need to do authentication.
-	// This will also make sure we have renewal scheduled
-	AuthenticationNeeded();
-
-	// OK
-	return true;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 void CSteamNetworkingSockets::ResetIdentity( const SteamNetworkingIdentity *pIdentity )
-{
-	SteamNetworkingGlobalLock scopeLock( "ResetIdentity" );
-	KillConnections();
-	InternalClearIdentity();
-	if ( pIdentity )
-	{
-		m_identity = *pIdentity;
-		if ( !m_identity.IsInvalid() && !m_identity.IsLocalHost() )
-		{
-			int nIdentitySetFlags = k_nIdentitySetFlag_NoSave; // Allow us to check the durable cache for any credentials, but we know we are empty, so don't save anything
-			InternalOnGotIdentity( nIdentitySetFlags );
-		}
-	}
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 ESteamNetworkingAvailability CSteamNetworkingSockets::InitAuthentication()
-{
-	SteamNetworkingGlobalLock scopeLock( "InitAuthentication" );
-
-	// Check/fetch prerequisites
-	AuthenticationNeeded();
-
-	// Return status
-	return m_AuthenticationStatus.m_eAvail;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 void CSteamNetworkingSockets::CheckAuthenticationPrerequisites( SteamNetworkingMicroseconds usecNow )
-{
-#ifdef STEAMNETWORKINGSOCKETS_CAN_REQUEST_CERT
-	SteamNetworkingGlobalLock::AssertHeldByCurrentThread();
-
-	if ( !BCanRequestCert() )
-		return;
-
-	// Make sure we don't infinitely recurse here.
-	// We might have a cert, but it's expired, so we try to request a new cert.
-	// That might immediately fail.   But we already have a cert,
-	// so we might try to schedule the next check by calling this function.
-	// Which will immediately try to request a new cert (since the one we have is
-	// expired), which might immediately fail, .... etc
-	static bool s_bRecursionCheck = false;
-	if ( s_bRecursionCheck )
-	{
-		m_scheduleCheckRenewCert.EnsureMinScheduleTime( SteamNetworkingSockets_GetLocalTimestamp() + k_nMillion*10 );
-		return;
-	}
-	s_bRecursionCheck = true;
-	RunCodeAtScopeExit( s_bRecursionCheck = false );
-
-	// Check if we're in flight already.
-	bool bInFlight = BCertRequestInFlight();
-
-	// Do we already have a cert?
-	if ( m_msgSignedCert.has_cert() )
-	{
-		//Assert( m_CertStatus.m_eAvail == k_ESteamNetworkingAvailability_Current );
-
-		// How much more life does it have in it?
-		int nSeconduntilExpiry = GetSecondsUntilCertExpiry();
-		if ( nSeconduntilExpiry < 0 )
-		{
-
-			// It's already expired, we might as well discard it now.
-			SpewMsg( "Cert expired %d seconds ago.  Discarding and requesting another\n", -nSeconduntilExpiry );
-			m_msgSignedCert.Clear();
-			m_msgCert.Clear();
-			m_keyPrivateKey.Wipe();
-
-			// Update cert status
-			SetCertStatus( k_ESteamNetworkingAvailability_Previously, "Expired" );
-		}
-		else
-		{
-
-			// If request is already active, don't do any of the work below, and don't spam while we wait, since this function may be called frequently.
-			if ( bInFlight )
-				return;
-
-			// Check if it's time to renew
-			int nSecondsUntilRenew = nSeconduntilExpiry - k_nSecCertExpirySeekRenew;
-			if ( nSecondsUntilRenew > 0 )
-			{
-
-				// Schedule a wakeup
-				constexpr SteamNetworkingMicroseconds kFudge = k_nMillion*3/2;
-				SteamNetworkingMicroseconds usecTargetCheck = std::min( usecNow + nSecondsUntilRenew*k_nMillion + kFudge, usecNow + 600*k_nMillion );
-				SteamNetworkingMicroseconds usecScheduledCheck = m_scheduleCheckRenewCert.GetScheduleTime();
-				if ( usecScheduledCheck <= usecTargetCheck + kFudge*2 )
-				{
-					// Currently scheduled time is good enough.  Don't constantly update the schedule time,
-					// that involves a (small amount) of work.  Just wait for it
-				}
-				else
-				{
-					// Schedule a check later
-					m_scheduleCheckRenewCert.Schedule( usecTargetCheck );
-
-					// !TEST! Spew cert expiry
-					long long expiry = m_msgCert.time_expiry(); Assert( expiry > 0 );
-					long long now = m_pSteamNetworkingUtils->GetTimeSecure();
-					long long nSecondsUntilExpiry = expiry - now;
-					SpewMsg( "Certificate expires in %lldh%02lldm at %lld (current time %lld), will renew in %dh%02dm\n",
-						nSecondsUntilExpiry/3600, ( nSecondsUntilExpiry/60 ) % 60, expiry, now,
-						nSecondsUntilRenew/3600, (nSecondsUntilRenew/60)%60 );
-				}
-				return;
-			}
-
-			// Currently valid, but it's time to renew.  Spew about this.
-			SpewMsg( "Cert expires in %d seconds.  Requesting another, but keeping current cert in case request fails\n", nSeconduntilExpiry );
-		}
-	}
-
-	// If a request is already active, then we just need to wait for it to complete
-	if ( bInFlight )
-		return;
-
-	// Invoke platform code to begin fetching a cert
-	BeginFetchCertAsync();
-#endif
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 void CSteamNetworkingSockets::SetCertStatus( ESteamNetworkingAvailability eAvail, const char *pszFmt, ... )
-{
-	char msg[ sizeof(m_CertStatus.m_debugMsg) ];
-	va_list ap;
-	va_start( ap, pszFmt );
-	V_vsprintf_safe( msg, pszFmt, ap );
-	va_end( ap );
-
-	// Mark success or an attempt
-	if ( eAvail == k_ESteamNetworkingAvailability_Current )
-		m_bEverGotCert = true;
-	if ( eAvail == k_ESteamNetworkingAvailability_Attempting || eAvail == k_ESteamNetworkingAvailability_Retrying )
-		m_bEverTriedToGetCert = true;
-
-	// If we failed, but we previously succeeded, convert to "previously"
-	if ( eAvail == k_ESteamNetworkingAvailability_Failed && m_bEverGotCert )
-		eAvail = k_ESteamNetworkingAvailability_Previously;
-
-	// No change?
-	if ( m_CertStatus.m_eAvail == eAvail && V_stricmp( m_CertStatus.m_debugMsg, msg ) == 0 )
-		return;
-
-	// Update
-	m_CertStatus.m_eAvail = eAvail;
-	V_strcpy_safe( m_CertStatus.m_debugMsg, msg );
-
-	// Check if our high level authentication status changed
-	DeduceAuthenticationStatus();
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 void CSteamNetworkingSockets::DeduceAuthenticationStatus()
-{
-	// For the base class, the overall authentication status is identical to the status of
-	// our cert.  (Derived classes may add additional criteria)
-	SetAuthenticationStatus( m_CertStatus );
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 void CSteamNetworkingSockets::SetAuthenticationStatus( const SteamNetAuthenticationStatus_t &newStatus )
-{
-	SteamNetworkingGlobalLock::AssertHeldByCurrentThread();
-
-	// No change?
-	bool bStatusChanged = newStatus.m_eAvail != m_AuthenticationStatus.m_eAvail;
-	if ( !bStatusChanged && V_strcmp( m_AuthenticationStatus.m_debugMsg, newStatus.m_debugMsg ) == 0 )
-		return;
-
-	// Update
-	m_AuthenticationStatus = newStatus;
-
-	// Re-cache identity
-	InternalGetIdentity();
-
-	// Post a callback, but only if the high level status changed.  Don't post a callback just
-	// because the message changed
-	if ( bStatusChanged )
-	{
-		// Spew
-		SpewMsg( "AuthStatus (%s):  %s  (%s)",
-			SteamNetworkingIdentityRender( m_identity ).c_str(),
-			GetAvailabilityString( m_AuthenticationStatus.m_eAvail ), m_AuthenticationStatus.m_debugMsg );
-
-		QueueCallback( m_AuthenticationStatus, GlobalConfig::Callback_AuthStatusChanged.Get() );
-	}
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 #ifdef STEAMNETWORKINGSOCKETS_CAN_REQUEST_CERT
 void CSteamNetworkingSockets::AsyncCertRequestFinished()
-{
-	SteamNetworkingGlobalLock::AssertHeldByCurrentThread( "AsyncCertRequestFinished" );
-
-	Assert( m_msgSignedCert.has_cert() );
-	SetCertStatus( k_ESteamNetworkingAvailability_Current, "OK" );
-
-	// Setup renewal check (this will also spew how much time until cert expires)
-	m_scheduleCheckRenewCert.Cancel();
-	CheckAuthenticationPrerequisites( SteamNetworkingSockets_GetLocalTimestamp() );
-
-	// Check for any connections that we own that are waiting on a cert
-	TableScopeLock tableScopeLock( g_tables_lock );
-	for ( CSteamNetworkConnectionBase *pConn: g_mapConnections.IterValues() )
-	{
-		if ( pConn->m_pSteamNetworkingSocketsInterface == this )
-			pConn->InterfaceGotCert();
-	}
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 void CSteamNetworkingSockets::CertRequestFailed( ESteamNetworkingAvailability eCertAvail, ESteamNetConnectionEnd nConnectionEndReason, const char *pszMsg )
-{
-	SteamNetworkingGlobalLock::AssertHeldByCurrentThread( "CertRequestFailed" );
-
-	SpewWarning( "Cert request for %s failed with reason code %d.  %s\n", SteamNetworkingIdentityRender( InternalGetIdentity() ).c_str(), nConnectionEndReason, pszMsg );
-
-	// Schedule a retry.  Note that if we have active connections that need for a cert,
-	// we may end up retrying sooner.  If we don't have any active connections, spamming
-	// retries way too frequently may be really bad; we might end up DoS-ing ourselves.
-	// Do we need to make this configurable?
-	m_scheduleCheckRenewCert.Schedule( SteamNetworkingSockets_GetLocalTimestamp() + k_nMillion*30 );
-
-	if ( m_msgSignedCert.has_cert() )
-	{
-		SpewMsg( "But we still have a valid cert, continuing with that one\n" );
-		AsyncCertRequestFinished();
-		return;
-	}
-
-	// Set generic cert status, so we will post a callback
-	SetCertStatus( eCertAvail, "%s", pszMsg );
-
-	TableScopeLock tableScopeLock( g_tables_lock );
-	for ( CSteamNetworkConnectionBase *pConn: g_mapConnections.IterValues() )
-	{
-		if ( pConn->m_pSteamNetworkingSocketsInterface == this )
-			pConn->CertRequestFailed( nConnectionEndReason, pszMsg );
-	}
-
-	// FIXME If we have any listen sockets, we might need to let them know about this as well?
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 #endif
 
 ESteamNetworkingAvailability CSteamNetworkingSockets::GetAuthenticationStatus( SteamNetAuthenticationStatus_t *pDetails )
-{
-	SteamNetworkingGlobalLock scopeLock; // !SPEED! We could protect this with a more tightly scoped lock, if we think this is eomthing people might be polling
-
-	// Return details, if requested
-	if ( pDetails )
-		*pDetails = m_AuthenticationStatus;
-
-	// Return status
-	return m_AuthenticationStatus.m_eAvail;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 HSteamListenSocket CSteamNetworkingSockets::CreateListenSocketIP( const SteamNetworkingIPAddr &localAddr, int nOptions, const SteamNetworkingConfigValue_t *pOptions )
-{
-	SteamNetworkingGlobalLock scopeLock( "CreateListenSocketIP" );
-	SteamDatagramErrMsg errMsg;
-	CSteamNetworkListenSocketBase *pResult = InternalCreateListenSocketIP( localAddr, nOptions, pOptions, errMsg );
-	if ( pResult )
-		return pResult->m_hListenSocketSelf;
-
-	SpewError( "Cannot create listen socket.  %s", errMsg );
-	return k_HSteamListenSocket_Invalid;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 CSteamNetworkListenSocketBase *CSteamNetworkingSockets::InternalCreateListenSocketIP( const SteamNetworkingIPAddr &localAddr, int nOptions, const SteamNetworkingConfigValue_t *pOptions, SteamDatagramErrMsg &errMsg )
-{
-
-	CSteamNetworkListenSocketDirectUDP *pSock = new CSteamNetworkListenSocketDirectUDP( this );
-	if ( !pSock )
-	{
-		V_strcpy_safe( errMsg, "new failed" );
-		return nullptr;
-	}
-	if ( !pSock->BInit( localAddr, nOptions, pOptions, errMsg ) )
-	{
-		pSock->Destroy();
-		return nullptr;
-	}
-
-	return pSock;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 HSteamNetConnection CSteamNetworkingSockets::ConnectByIPAddress( const SteamNetworkingIPAddr &address, int nOptions, const SteamNetworkingConfigValue_t *pOptions )
-{
-	SteamNetworkingGlobalLock scopeLock( "ConnectByIPAddress" );
-	ConnectionScopeLock connectionLock;
-
-	// Check if the IP address is "fake" and this is really a P2P connection
-	#ifdef STEAMNETWORKINGSOCKETS_ENABLE_FAKEIP
-		if ( address.IsFakeIP() )
-		{
-			// Cannot specify a local port
-			for ( int idxOpt = 0 ; idxOpt < nOptions ; ++idxOpt )
-			{
-				if ( pOptions[idxOpt].m_eValue == k_ESteamNetworkingConfig_LocalVirtualPort )
-				{
-					SpewBug( "Cannot specify LocalVirtualPort when connecting by FakeIP" );
-					return k_HSteamNetConnection_Invalid;
-				}
-			}
-
-			SteamNetworkingIdentity identityRemote;
-			identityRemote.SetIPAddr( address );
-			int nRemoveVirtualPort = -1; // Ignored, we multiplex in this case based on the fake port
-			CSteamNetworkConnectionBase *pConn = InternalConnectP2PDefaultSignaling( identityRemote, nRemoveVirtualPort, nOptions, pOptions, connectionLock );
-			if ( !pConn )
-				return k_HSteamNetConnection_Invalid;
-			return pConn->m_hConnectionSelf;
-		}
-	#endif
-
-	CSteamNetworkConnectionUDP *pConn = new CSteamNetworkConnectionUDP( this, connectionLock );
-	if ( !pConn )
-		return k_HSteamNetConnection_Invalid;
-	SteamDatagramErrMsg errMsg;
-	if ( !pConn->BInitConnect( address, nOptions, pOptions, errMsg ) )
-	{
-		SpewError( "Cannot create IPv4 connection.  %s", errMsg );
-		pConn->ConnectionQueueDestroy();
-		return k_HSteamNetConnection_Invalid;
-	}
-
-	return pConn->m_hConnectionSelf;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 
 EResult CSteamNetworkingSockets::AcceptConnection( HSteamNetConnection hConn )
-{
-	SteamNetworkingGlobalLock scopeLock( "AcceptConnection" ); // Take global lock, since this will lead to connection state transition
-	ConnectionScopeLock connectionLock;
-	CSteamNetworkConnectionBase *pConn = GetConnectionByHandleForAPI( hConn, connectionLock, nullptr );
-	if ( !pConn )
-	{
-		SpewError( "Cannot accept connection #%u; invalid connection handle", hConn );
-		return k_EResultInvalidParam;
-	}
-
-	// Accept it
-	return pConn->APIAcceptConnection();
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 bool CSteamNetworkingSockets::CloseConnection( HSteamNetConnection hConn, int nReason, const char *pszDebug, bool bEnableLinger )
-{
-	SteamNetworkingGlobalLock scopeLock( "CloseConnection" ); // Take global lock, we are going to change connection state and/or destroy objects
-	ConnectionScopeLock connectionLock;
-	CSteamNetworkConnectionBase *pConn = GetConnectionByHandleForAPI( hConn, connectionLock, nullptr );
-	if ( !pConn )
-		return false;
-
-	// Close it
-	pConn->APICloseConnection( nReason, pszDebug, bEnableLinger );
-	return true;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 bool CSteamNetworkingSockets::CloseListenSocket( HSteamListenSocket hSocket )
-{
-	SteamNetworkingGlobalLock scopeLock( "CloseListenSocket" ); // Take global lock, we are going to destroy objects
-	CSteamNetworkListenSocketBase *pSock = GetListenSocketByHandle( hSocket );
-	if ( !pSock )
-		return false;
-
-	// Delete the socket itself
-	// NOTE: If you change this, look at CSteamSocketNetworking::Kill()!
-	pSock->Destroy();
-	return true;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 bool CSteamNetworkingSockets::SetConnectionUserData( HSteamNetConnection hPeer, int64 nUserData )
-{
-	//SteamNetworkingGlobalLock scopeLock( "SetConnectionUserData" ); // NO, not necessary!
-	ConnectionScopeLock connectionLock;
-	CSteamNetworkConnectionBase *pConn = GetConnectionByHandleForAPI( hPeer, connectionLock, "SetConnectionUserData" );
-	if ( !pConn )
-		return false;
-	pConn->SetUserData( nUserData );
-	return true;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 int64 CSteamNetworkingSockets::GetConnectionUserData( HSteamNetConnection hPeer )
-{
-	//SteamNetworkingGlobalLock scopeLock( "GetConnectionUserData" ); // NO, not necessary!
-	ConnectionScopeLock connectionLock;
-	CSteamNetworkConnectionBase *pConn = GetConnectionByHandleForAPI( hPeer, connectionLock, "GetConnectionUserData" );
-	if ( !pConn )
-		return -1;
-	return pConn->GetUserData();
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 void CSteamNetworkingSockets::SetConnectionName( HSteamNetConnection hPeer, const char *pszName )
-{
-	SteamNetworkingGlobalLock scopeLock( "SetConnectionName" ); // NOTE: Yes, we must take global lock for this.  See CSteamNetworkConnectionBase::SetDescription
-	ConnectionScopeLock connectionLock;
-	CSteamNetworkConnectionBase *pConn = GetConnectionByHandleForAPI( hPeer, connectionLock, nullptr );
-	if ( !pConn )
-		return;
-	pConn->SetAppName( pszName );
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 bool CSteamNetworkingSockets::GetConnectionName( HSteamNetConnection hPeer, char *pszName, int nMaxLen )
-{
-	//SteamNetworkingGlobalLock scopeLock( "GetConnectionName" ); // NO, not necessary!
-	ConnectionScopeLock connectionLock;
-	CSteamNetworkConnectionBase *pConn = GetConnectionByHandleForAPI( hPeer, connectionLock, "GetConnectionName" );
-	if ( !pConn )
-		return false;
-	V_strncpy( pszName, pConn->GetAppName(), nMaxLen );
-	return true;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 EResult CSteamNetworkingSockets::ConfigureConnectionLanes( HSteamNetConnection hConn, int nNumLanes, const int *pLanePriorities, const uint16 *pLaneWeights )
-{
-	//SteamNetworkingGlobalLock scopeLock( "ConfigureConnectionLanes" ); // NO, not necessary!
-	ConnectionScopeLock connectionLock;
-	CSteamNetworkConnectionBase *pConn = GetConnectionByHandleForAPI( hConn, connectionLock, "ConfigureConnectionLanes" );
-	if ( !pConn )
-		return k_EResultNoConnection;
-	if ( !pConn->BStateIsActive() )
-		return k_EResultInvalidState;
-	return pConn->SNP_ConfigureLanes( nNumLanes, pLanePriorities, pLaneWeights );
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 EResult CSteamNetworkingSockets::SendMessageToConnection( HSteamNetConnection hConn, const void *pData, uint32 cbData, int nSendFlags, int64 *pOutMessageNumber )
-{
-	//SteamNetworkingGlobalLock scopeLock( "SendMessageToConnection" ); // NO, not necessary!
-	ConnectionScopeLock connectionLock;
-	CSteamNetworkConnectionBase *pConn = GetConnectionByHandleForAPI( hConn, connectionLock, "SendMessageToConnection" );
-	if ( !pConn )
-		return k_EResultInvalidParam;
-	return pConn->APISendMessageToConnection( pData, cbData, nSendFlags, pOutMessageNumber );
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 void CSteamNetworkingSockets::SendMessages( int nMessages, SteamNetworkingMessage_t **pMessages, int64 *pOutMessageNumberOrResult, bool bDeleteFailedMessages )
-{
-
-	// Get list of messages, grouped by connection.
-	// But within the connection, it is important that we
-	// keep them in the same order!
-	struct SortMsg_t
-	{
-		HSteamNetConnection m_hConn;
-		int m_idx;
-		inline bool operator<(const SortMsg_t &x ) const
-		{
-			if ( m_hConn < x.m_hConn ) return true;
-			if ( m_hConn > x.m_hConn ) return false;
-			return m_idx < x.m_idx;
-		}
-	};
-	SortMsg_t *pSortMessages = (SortMsg_t *)alloca( nMessages * sizeof(SortMsg_t) );
-	int nSortMessages = 0;
-
-	for ( int i = 0 ; i < nMessages ; ++i )
-	{
-
-		// Sanity check that message is valid
-		CSteamNetworkingMessage *pMsg = static_cast<CSteamNetworkingMessage*>( pMessages[i] );
-		if ( !pMsg )
-		{
-			if ( pOutMessageNumberOrResult )
-				pOutMessageNumberOrResult[i] = -k_EResultInvalidParam;
-			continue;
-		}
-
-		if ( pMsg->m_conn == k_HSteamNetConnection_Invalid )
-		{
-			if ( pOutMessageNumberOrResult )
-				pOutMessageNumberOrResult[i] = -k_EResultInvalidParam;
-			if ( bDeleteFailedMessages )
-				pMsg->Release();
-			continue;
-		}
-
-		pSortMessages[ nSortMessages ].m_hConn = pMsg->m_conn;
-		pSortMessages[ nSortMessages ].m_idx = i;
-		++nSortMessages;
-	}
-
-	if ( nSortMessages < 1 )
-		return;
-
-	SortMsg_t *const pSortEnd = pSortMessages+nSortMessages;
-	std::sort( pSortMessages, pSortEnd );
-
-	// OK, we are ready to begin
-
-	// SteamNetworkingGlobalLock scopeLock( "SendMessages" ); // NO, not necessary!
-	SteamNetworkingMicroseconds usecNow = SteamNetworkingSockets_GetLocalTimestamp();
-
-	CSteamNetworkConnectionBase *pConn = nullptr;
-	HSteamNetConnection hConn = k_HSteamNetConnection_Invalid;
-	ConnectionScopeLock connectionLock;
-	bool bConnectionThinkImmediately = false;
-	bool bCurrentConnectionFailed = false;
-	for ( SortMsg_t *pSort = pSortMessages ; pSort < pSortEnd ; ++pSort )
-	{
-
-		// Switched to a different connection?
-		if ( hConn != pSort->m_hConn )
-		{
-
-			// Flush out previous connection, if any
-			if ( pConn )
-			{
-				if ( bConnectionThinkImmediately )
-					pConn->CheckConnectionStateOrScheduleWakeUp( usecNow );
-				connectionLock.Unlock();
-				bConnectionThinkImmediately = false;
-			}
-
-			// Locate the connection
-			hConn = pSort->m_hConn;
-			pConn = GetConnectionByHandleForAPI( hConn, connectionLock, "SendMessages" );
-			bCurrentConnectionFailed = false;
-		}
-
-		const int idx = pSort->m_idx;
-		CSteamNetworkingMessage *pMsg = static_cast<CSteamNetworkingMessage*>( pMessages[idx] );
-
-		// Once a message fails on a connection, subsequent messages to that connection
-		// are not attempted.  Result stays 0 (set by the memset above).
-		int64 result;
-		if ( bCurrentConnectionFailed )
-		{
-			result = 0;
-		}
-		else if ( pConn )
-		{
-
-			// Attempt to send
-			bool bThinkImmediately = false;
-			result = pConn->APISendMessageToConnection( pMsg, usecNow, &bThinkImmediately );
-			if ( bThinkImmediately )
-				bConnectionThinkImmediately = true;
-			if ( result > 0 )
-			{
-				// Successfully queued.  Clear pointer to let caller know, if
-				// they requested this mode of operation.
-				if ( !bDeleteFailedMessages )
-					pMessages[idx] = nullptr;
-			}
-		}
-		else
-		{
-			// Connection handle not found -- first message reports the error;
-			// subsequent messages to the same connection get result=0 (not attempted).
-			result = -k_EResultInvalidParam;
-		}
-
-		if ( result <= 0 )
-		{
-			bCurrentConnectionFailed = true;
-			if ( bDeleteFailedMessages )
-				pMsg->Release();
-		}
-
-		if ( pOutMessageNumberOrResult )
-			pOutMessageNumberOrResult[idx] = result;
-	}
-
-	// Flush out last connection, if any
-	if ( bConnectionThinkImmediately )
-		pConn->CheckConnectionStateOrScheduleWakeUp( usecNow );
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 EResult CSteamNetworkingSockets::FlushMessagesOnConnection( HSteamNetConnection hConn )
-{
-	//SteamNetworkingGlobalLock scopeLock( "FlushMessagesOnConnection" ); // NO, not necessary!
-	ConnectionScopeLock connectionLock;
-	CSteamNetworkConnectionBase *pConn = GetConnectionByHandleForAPI( hConn, connectionLock, "FlushMessagesOnConnection" );
-	if ( !pConn )
-		return k_EResultInvalidParam;
-	return pConn->APIFlushMessageOnConnection();
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 int CSteamNetworkingSockets::ReceiveMessagesOnConnection( HSteamNetConnection hConn, SteamNetworkingMessage_t **ppOutMessages, int nMaxMessages )
-{
-	//SteamNetworkingGlobalLock scopeLock( "ReceiveMessagesOnConnection" ); // NO, not necessary!
-	ConnectionScopeLock connectionLock;
-	CSteamNetworkConnectionBase *pConn = GetConnectionByHandleForAPI( hConn, connectionLock, "ReceiveMessagesOnConnection" );
-	if ( !pConn )
-		return -1;
-	return pConn->APIReceiveMessages( ppOutMessages, nMaxMessages );
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 HSteamNetPollGroup CSteamNetworkingSockets::CreatePollGroup()
-{
-	SteamNetworkingGlobalLock scopeLock( "CreatePollGroup" ); // Take global lock, because we will be creating objects
-	PollGroupScopeLock pollGroupScopeLock;
-	CSteamNetworkPollGroup *pPollGroup = InternalCreatePollGroup( pollGroupScopeLock );
-	return pPollGroup->m_hPollGroupSelf;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 CSteamNetworkPollGroup *CSteamNetworkingSockets::InternalCreatePollGroup( PollGroupScopeLock &scopeLock )
-{
-	SteamNetworkingGlobalLock::AssertHeldByCurrentThread();
-	TableScopeLock tableScopeLock( g_tables_lock );
-	CSteamNetworkPollGroup *pPollGroup = new CSteamNetworkPollGroup( this );
-	scopeLock.Lock( pPollGroup->m_lock );
-	pPollGroup->AssignHandleAndAddToGlobalTable();
-	return pPollGroup;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 bool CSteamNetworkingSockets::DestroyPollGroup( HSteamNetPollGroup hPollGroup )
-{
-	SteamNetworkingGlobalLock scopeLock( "DestroyPollGroup" ); // Take global lock, since we'll be destroying objects
-	TableScopeLock tableScopeLock( g_tables_lock ); // We'll need to be able to remove the poll group from the tables list
-	PollGroupScopeLock pollGroupLock;
-	CSteamNetworkPollGroup *pPollGroup = GetPollGroupByHandle( hPollGroup, pollGroupLock, nullptr );
-	if ( !pPollGroup )
-		return false;
-	pollGroupLock.Abandon(); // We're about to destroy the lock itself.  The Destructor will unlock -- we don't want to do it again.
-	delete pPollGroup;
-	return true;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 bool CSteamNetworkingSockets::SetConnectionPollGroup( HSteamNetConnection hConn, HSteamNetPollGroup hPollGroup )
-{
-	SteamNetworkingGlobalLock scopeLock( "SetConnectionPollGroup" ); // Take global lock, since we'll need to take multiple object locks
-	ConnectionScopeLock connectionLock;
-	CSteamNetworkConnectionBase *pConn = GetConnectionByHandleForAPI( hConn, connectionLock, nullptr );
-	if ( !pConn )
-		return false;
-
-	// NOTE: We are allowed to take multiple locks here, in any order, because we have the global
-	// lock.  Code that does not hold the global lock may only lock one object at a time
-
-	// Special case for removing the poll group
-	if ( hPollGroup == k_HSteamNetPollGroup_Invalid )
-	{
-		pConn->RemoveFromPollGroup();
-		return true;
-	}
-
-
-	PollGroupScopeLock pollGroupLock;
-	CSteamNetworkPollGroup *pPollGroup = GetPollGroupByHandle( hPollGroup, pollGroupLock, nullptr );
-	if ( !pPollGroup )
-		return false;
-
-	pConn->SetPollGroup( pPollGroup );
-
-	return true;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 int CSteamNetworkingSockets::ReceiveMessagesOnPollGroup( HSteamNetPollGroup hPollGroup, SteamNetworkingMessage_t **ppOutMessages, int nMaxMessages )
-{
-	//SteamNetworkingGlobalLock scopeLock( "ReceiveMessagesOnPollGroup" ); // NO, not necessary!
-	PollGroupScopeLock pollGroupLock;
-	CSteamNetworkPollGroup *pPollGroup = GetPollGroupByHandle( hPollGroup, pollGroupLock, "ReceiveMessagesOnPollGroup" );
-	if ( !pPollGroup )
-		return -1;
-	g_lockAllRecvMessageQueues.lock();
-	int nMessagesReceived = pPollGroup->m_queueRecvMessages.RemoveMessages( ppOutMessages, nMaxMessages );
-	g_lockAllRecvMessageQueues.unlock();
-	return nMessagesReceived;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 #ifdef STEAMNETWORKINGSOCKETS_STEAMCLIENT
 int CSteamNetworkingSockets::ReceiveMessagesOnListenSocketLegacyPollGroup( HSteamListenSocket hSocket, SteamNetworkingMessage_t **ppOutMessages, int nMaxMessages )
-{
-	SteamNetworkingGlobalLock scopeLock( "ReceiveMessagesOnListenSocket" );
-	CSteamNetworkListenSocketBase *pSock = GetListenSocketByHandle( hSocket );
-	if ( !pSock )
-		return -1;
-	if ( !pSock->m_pLegacyPollGroup )
-		return 0;
-	g_lockAllRecvMessageQueues.lock();
-	int nMessagesReceived = pSock->m_pLegacyPollGroup->m_queueRecvMessages.RemoveMessages( ppOutMessages, nMaxMessages );
-	g_lockAllRecvMessageQueues.unlock();
-	return nMessagesReceived;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 #endif
 
 bool CSteamNetworkingSockets::GetConnectionInfo( HSteamNetConnection hConn, SteamNetConnectionInfo_t *pInfo )
-{
-	//SteamNetworkingGlobalLock scopeLock( "GetConnectionInfo" ); // NO, not necessary!
-	ConnectionScopeLock connectionLock;
-	CSteamNetworkConnectionBase *pConn = GetConnectionByHandleForAPI( hConn, connectionLock, "GetConnectionInfo" );
-	if ( !pConn )
-		return false;
-	if ( pInfo )
-		pConn->ConnectionPopulateInfo( *pInfo );
-	return true;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 EResult CSteamNetworkingSockets::GetConnectionRealTimeStatus(
 	HSteamNetConnection hConn,
 	SteamNetConnectionRealTimeStatus_t *pStatus,
 	int nLanes, SteamNetConnectionRealTimeLaneStatus_t *pLanes
-) {
-	//SteamNetworkingGlobalLock scopeLock( "GetQuickConnectionStatus" ); // NO, not necessary!
-	ConnectionScopeLock connectionLock;
-	CSteamNetworkConnectionBase *pConn = GetConnectionByHandleForAPI( hConn, connectionLock, "GetConnectionRealTimeStatus" );
-	if ( !pConn )
-		return k_EResultNoConnection;
-	return pConn->APIGetRealTimeStatus( pStatus, nLanes, pLanes );
-}
+) { __builtin_trap() /* STUB: not implemented */; }
 
 int CSteamNetworkingSockets::GetDetailedConnectionStatus( HSteamNetConnection hConn, char *pszBuf, int cbBuf )
-{
-	SteamNetworkingDetailedConnectionStatus stats;
-
-	// Only hold the lock for as long as we need.
-	{
-		SteamNetworkingGlobalLock scopeLock( "GetDetailedConnectionStatus" ); // In some use cases (SDR), we need to touch some shared data structures.  It's easier to just protect this with the global lock than to try to sort that out
-		ConnectionScopeLock connectionLock;
-		CSteamNetworkConnectionBase *pConn = GetConnectionByHandleForAPI( hConn, connectionLock, nullptr );
-		if ( !pConn )
-			return -1;
-
-		pConn->APIGetDetailedConnectionStatus( stats, SteamNetworkingSockets_GetLocalTimestamp() );
-
-	} // Release lock.  We don't need it, and printing can take a while!
-	int r = stats.Print( pszBuf, cbBuf );
-
-	/// If just asking for buffer size, pad it a bunch
-	/// because connection status can change at any moment.
-	if ( r > 0 )
-		r += 1024;
-	return r;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 bool CSteamNetworkingSockets::GetListenSocketAddress( HSteamListenSocket hSocket, SteamNetworkingIPAddr *pAddress )
-{
-	SteamNetworkingGlobalLock scopeLock( "GetListenSocketAddress" );
-	CSteamNetworkListenSocketBase *pSock = GetListenSocketByHandle( hSocket );
-	if ( !pSock )
-		return false;
-	return pSock->APIGetAddress( pAddress );
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 bool CSteamNetworkingSockets::CreateSocketPair( HSteamNetConnection *pOutConnection1, HSteamNetConnection *pOutConnection2, bool bUseNetworkLoopback, const SteamNetworkingIdentity *pPeerIdentity1, const SteamNetworkingIdentity *pPeerIdentity2 )
-{
-	SteamNetworkingGlobalLock scopeLock( "CreateSocketPair" );
-
-	// Assume failure
-	*pOutConnection1 = k_HSteamNetConnection_Invalid;
-	*pOutConnection2 = k_HSteamNetConnection_Invalid;
-	SteamNetworkingIdentity peerIdentity[ 2 ] = {};
-	if ( pPeerIdentity1 )
-		peerIdentity[0] = *pPeerIdentity1;
-	else
-		peerIdentity[0].SetLocalHost();
-	if ( pPeerIdentity2 )
-		peerIdentity[1] = *pPeerIdentity2;
-	else
-		peerIdentity[1].SetLocalHost();
-
-	// Create network connections?
-	if ( bUseNetworkLoopback )
-	{
-		// Create two connection objects
-		CSteamNetworkConnectionlocalhostLoopback *pConn[2];
-		if ( !CSteamNetworkConnectionlocalhostLoopback::APICreateSocketPair( this, pConn, peerIdentity ) )
-			return false;
-
-		// Return their handles
-		*pOutConnection1 = pConn[0]->m_hConnectionSelf;
-		*pOutConnection2 = pConn[1]->m_hConnectionSelf;
-	}
-	else
-	{
-		// Create two connection objects
-		CSteamNetworkConnectionPipe *pConn[2];
-		if ( !CSteamNetworkConnectionPipe::APICreateSocketPair( this, pConn, peerIdentity ) )
-			return false;
-
-		// Return their handles
-		*pOutConnection1 = pConn[0]->m_hConnectionSelf;
-		*pOutConnection2 = pConn[1]->m_hConnectionSelf;
-	}
-	return true;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 bool CSteamNetworkingSockets::BCertHasIdentity() const
-{
-	// We should actually have a cert, otherwise this question cannot be answered
-	Assert( m_msgSignedCert.has_cert() );
-	Assert( m_msgCert.has_key_data() );
-	return m_msgCert.has_identity_string() || m_msgCert.has_legacy_identity_binary() || m_msgCert.has_legacy_steam_id();
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 bool CSteamNetworkingSockets::BMatchesIdentity( const SteamNetworkingIdentity &identity )
-{
-	if ( identity == InternalGetIdentity() )
-		return true;
-
-	#ifdef STEAMNETWORKINGSOCKETS_ENABLE_FAKEIP
-		if ( identity.IsFakeIP() )
-		{
-			if ( GetFakePortIndex( identity.m_ip ) >= 0 )
-				return true;
-		}
-	#endif
-
-	return false;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 bool CSteamNetworkingSockets::SetCertificateAndPrivateKey( const void *pCert, int cbCert, void *pPrivateKey, int cbPrivateKey )
-{
-	SteamNetworkingGlobalLock::AssertHeldByCurrentThread( "SetCertificateAndPrivateKey" );
-
-	m_msgCert.Clear();
-	m_msgSignedCert.Clear();
-	m_keyPrivateKey.Wipe();
-
-	//
-	// Decode the private key
-	//
-	if ( !m_keyPrivateKey.LoadFromAndWipeBuffer( pPrivateKey, cbPrivateKey ) )
-	{
-		SetCertStatus( k_ESteamNetworkingAvailability_Failed, "Invalid private key" );
-		return false;
-	}
-
-	//
-	// Decode the cert
-	//
-	SteamNetworkingErrMsg parseErrMsg;
-	if ( !ParseCertFromPEM( pCert, cbCert, m_msgSignedCert, parseErrMsg ) )
-	{
-		SetCertStatus( k_ESteamNetworkingAvailability_Failed, parseErrMsg );
-		return false;
-	}
-
-	if (
-		!m_msgSignedCert.has_cert()
-		|| !m_msgCert.ParseFromString( m_msgSignedCert.cert() )
-		|| !m_msgCert.has_time_expiry()
-		|| !m_msgCert.has_key_data()
-	) {
-		SetCertStatus( k_ESteamNetworkingAvailability_Failed, "Invalid cert" );
-		return false;
-	}
-	if ( m_msgCert.key_type() != CMsgSteamDatagramCertificate_EKeyType_ED25519 )
-	{
-		SetCertStatus( k_ESteamNetworkingAvailability_Failed, "Invalid cert or unsupported public key type" );
-		return false;
-	}
-
-	//
-	// Make sure that the private key and the cert match!
-	//
-
-	CECSigningPublicKey pubKey;
-	if ( !pubKey.SetRawDataWithoutWipingInput( m_msgCert.key_data().c_str(), m_msgCert.key_data().length() ) )
-	{
-		SetCertStatus( k_ESteamNetworkingAvailability_Failed, "Invalid public key" );
-		return false;
-	}
-	if ( !m_keyPrivateKey.MatchesPublicKey( pubKey ) )
-	{
-		SetCertStatus( k_ESteamNetworkingAvailability_Failed, "Private key doesn't match public key from cert" );
-		return false;
-	}
-
-	SetCertStatus( k_ESteamNetworkingAvailability_Current, "OK" );
-
-	return true;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 int CSteamNetworkingSockets::GetP2P_Transport_ICE_Enable( const SteamNetworkingIdentity &identityRemote, int *pOutUserFlags )
-{
-	// We really shouldn't get here, because this is only a question that makes sense
-	// to ask if we have also overridden this function in a derived class, or slammed
-	// it before making the connection
-	Assert( false );
-	if ( pOutUserFlags )
-		*pOutUserFlags = 0;
-	return k_nSteamNetworkingConfig_P2P_Transport_ICE_Enable_Disable;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 void CSteamNetworkingSockets::RunCallbacks()
-{
-
-	// Swap into a temp, so that we only hold lock for
-	// a brief period.
-	std_vector<QueuedCallback> listTemp;
-	m_mutexPendingCallbacks.lock();
-	listTemp.swap( m_vecPendingCallbacks );
-	m_mutexPendingCallbacks.unlock();
-
-	// Dispatch the callbacks
-	for ( QueuedCallback &x: listTemp )
-	{
-		// NOTE: this switch statement is probably not necessary, if we are willing to make
-		// some (almost certainly reasonable in practice) assumptions about the parameter
-		// passing ABI.  All of these function calls basically have the same signature except
-		// for the actual type of the argument being pointed to.
-
-		#define DISPATCH_CALLBACK( structType, fnType ) \
-			case structType::k_iCallback: \
-				COMPILE_TIME_ASSERT( sizeof(structType) <= sizeof(x.data) ); \
-				((fnType)x.fnCallback)( (structType*)x.data ); \
-				break; \
-
-		switch ( x.nCallback )
-		{
-			DISPATCH_CALLBACK( SteamNetConnectionStatusChangedCallback_t, FnSteamNetConnectionStatusChanged )
-		#ifdef STEAMNETWORKINGSOCKETS_ENABLE_SDR
-			DISPATCH_CALLBACK( SteamNetAuthenticationStatus_t, FnSteamNetAuthenticationStatusChanged )
-			DISPATCH_CALLBACK( SteamRelayNetworkStatus_t, FnSteamRelayNetworkStatusChanged )
-		#endif
-		#ifdef STEAMNETWORKINGSOCKETS_ENABLE_STEAMNETWORKINGMESSAGES
-			DISPATCH_CALLBACK( SteamNetworkingMessagesSessionRequest_t, FnSteamNetworkingMessagesSessionRequest )
-			DISPATCH_CALLBACK( SteamNetworkingMessagesSessionFailed_t, FnSteamNetworkingMessagesSessionFailed )
-		#endif
-		#ifdef STEAMNETWORKINGSOCKETS_ENABLE_FAKEIP
-			DISPATCH_CALLBACK( SteamNetworkingFakeIPResult_t, FnSteamNetworkingFakeIPResult )
-		#endif
-			default:
-				AssertMsg1( false, "Unknown callback type %d!", x.nCallback );
-		}
-
-		#undef DISPATCH_CALLBACK
-	}
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 void CSteamNetworkingSockets::InternalQueueCallback( int nCallback, int cbCallback, const void *pvCallback, void *fnRegisteredFunctionPtr )
-{
-	SteamNetworkingGlobalLock::AssertHeldByCurrentThread();
-
-	if ( !fnRegisteredFunctionPtr )
-		return;
-	if ( cbCallback > sizeof( ((QueuedCallback*)0)->data ) )
-	{
-		AssertMsg( false, "Callback doesn't fit!" );
-		return;
-	}
-	m_mutexPendingCallbacks.lock();
-	AssertMsg( len( m_vecPendingCallbacks ) < 100, "Callbacks backing up and not being checked.  Need to check them more frequently!" );
-	QueuedCallback &q = *push_back_get_ptr( m_vecPendingCallbacks );
-	q.nCallback = nCallback;
-	q.fnCallback = fnRegisteredFunctionPtr;
-	memcpy( q.data, pvCallback, cbCallback );
-	m_mutexPendingCallbacks.unlock();
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 #ifndef STEAMNETWORKINGSOCKETS_ENABLE_FAKEIP
 bool CSteamNetworkingSockets::BeginAsyncRequestFakeIP( int nNumPorts )
-{
-	AssertMsg( false, "FakeIP allocation requires Steam" );
-	return false;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 void CSteamNetworkingSockets::GetFakeIP( int idxFirstPort, SteamNetworkingFakeIPResult_t *pInfo )
-{
-// Bleh, I don't want to ship the header to people who don't need it.
-// This would be the right thing to do.
-//	// Not supported by base class
-//	if ( pInfo )
-//	{
-//		memset( pInfo, 0, sizeof(*pInfo) );
-//		GetIdentity( &pInfo->m_identity );
-//		pInfo->m_eResult = k_EResultDisabled;
-//	}
-
-	AssertMsg( false, "FakeIP allocation requires Steam" );
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 ISteamNetworkingFakeUDPPort *CSteamNetworkingSockets::CreateFakeUDPPort( int idxFakeServerPort )
-{
-	AssertMsg( false, "FakeIP system requires Steam" );
-	return nullptr;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 #endif
 
 EResult CSteamNetworkingSockets::GetRemoteFakeIPForConnection( HSteamNetConnection hConn, SteamNetworkingIPAddr *pOutAddr )
-{
-	ConnectionScopeLock connectionLock;
-	CSteamNetworkConnectionBase *pConn = GetConnectionByHandleForAPI( hConn, connectionLock, "GetRemoteFakeIPForConnection" );
-	if ( !pConn )
-		return k_EResultInvalidParam;
-
-	#ifdef STEAMNETWORKINGSOCKETS_ENABLE_FAKEIP
-		if ( pConn->m_identityRemote.IsFakeIP() )
-		{
-			if ( pOutAddr )
-				*pOutAddr = pConn->m_identityRemote.m_ip;
-			return k_EResultOK;
-		}
-
-		if ( pConn->m_fakeIPRefRemote.GetInfo( nullptr, pOutAddr ) )
-			return k_EResultOK;
-	#endif
-
-	return k_EResultIPNotFound;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 /////////////////////////////////////////////////////////////////////////////
 //
@@ -1836,36 +855,23 @@ EResult CSteamNetworkingSockets::GetRemoteFakeIPForConnection( HSteamNetConnecti
 /////////////////////////////////////////////////////////////////////////////
 
 CSteamNetworkingUtils::CSteamNetworkingUtils()
-{
-	SteamNetworkingGlobalLock::AssertHeldByCurrentThread( "CSteamNetworkingUtils::CSteamNetworkingUtils" );
-	EnsureConfigValueTableInitted();
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
-CSteamNetworkingUtils::~CSteamNetworkingUtils() {}
+CSteamNetworkingUtils::~CSteamNetworkingUtils() { __builtin_trap() /* STUB: not implemented */; }
 
 SteamNetworkingMessage_t *CSteamNetworkingUtils::AllocateMessage( int cbAllocateBuffer )
-{
-	return CSteamNetworkingMessage::New( cbAllocateBuffer );
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 SteamNetworkingMicroseconds CSteamNetworkingUtils::GetLocalTimestamp()
-{
-	return SteamNetworkingSockets_GetLocalTimestamp();
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 void CSteamNetworkingUtils::SetDebugOutputFunction( ESteamNetworkingSocketsDebugOutputType eDetailLevel, FSteamNetworkingSocketsDebugOutput pfnFunc )
-{
-	SteamNetworkingSockets_SetDebugOutputFunction( eDetailLevel, pfnFunc );
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 
 template<typename T>
 static ConfigValue<T> *GetConnectionVar( const GlobalConfigValueEntry *pEntry, ConnectionConfig *pConnectionConfig )
-{
-	Assert( pEntry->m_eScope == k_ESteamNetworkingConfig_Connection );
-	intptr_t ptr = intptr_t( pConnectionConfig );
-	return (ConfigValue<T> *)( ptr + pEntry->m_cbOffsetOf );
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 template<typename T>
 static ConfigValue<T> *EvaluateScopeConfigValue( GlobalConfigValueEntry *pEntry,
@@ -1873,215 +879,22 @@ static ConfigValue<T> *EvaluateScopeConfigValue( GlobalConfigValueEntry *pEntry,
 	intptr_t scopeObj,
 	ConnectionScopeLock &connectionLock // Lock this, if it's a connection
 )
-{
-	switch ( eScopeType )
-	{
-		case k_ESteamNetworkingConfig_Global:
-		{
-			auto *pGlobalVal = static_cast< GlobalConfigValueBase<T> * >( pEntry );
-			return &pGlobalVal->m_value;
-		}
-
-		case k_ESteamNetworkingConfig_SocketsInterface:
-		{
-			CSteamNetworkingSockets *pInterface = (CSteamNetworkingSockets *)scopeObj;
-			if ( pEntry->m_eScope == k_ESteamNetworkingConfig_Connection )
-			{
-				return GetConnectionVar<T>( pEntry, &pInterface->m_connectionConfig );
-			}
-			break;
-		}
-
-		case k_ESteamNetworkingConfig_ListenSocket:
-		{
-			CSteamNetworkListenSocketBase *pSock = GetListenSocketByHandle( HSteamListenSocket( scopeObj ) );
-			if ( pSock )
-			{
-				if ( pEntry->m_eScope == k_ESteamNetworkingConfig_Connection )
-				{
-					return GetConnectionVar<T>( pEntry, &pSock->m_connectionConfig );
-				}
-			}
-			break;
-		}
-
-		case k_ESteamNetworkingConfig_Connection:
-		{
-			// NOTE: Not using GetConnectionByHandleForAPI here.  In a few places in the code,
-			// we need to be able to set config options for connections that are being created.
-			// Really, we ought to plumb through these calls to an internal interface, so that
-			// we would know that they should be given access.  Right now they are coming in
-			// the "front door".  So this means if the app tries to set a config option on a
-			// connection that technically no longer exists, we will actually allow that, when
-			// we probably should fail the call.
-			CSteamNetworkConnectionBase *pConn = GetConnectionByHandle( HSteamNetConnection( scopeObj ), connectionLock );
-			if ( pConn )
-			{
-				if ( pEntry->m_eScope == k_ESteamNetworkingConfig_Connection )
-				{
-					return GetConnectionVar<T>( pEntry, &pConn->m_connectionConfig );
-				}
-			}
-			break;
-		}
-
-	}
-
-	// Bad scope argument
-	return nullptr;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 static bool AssignConfigValueTyped( int32 *pVal, ESteamNetworkingConfigDataType eDataType, const void *pArg )
-{
-	switch ( eDataType )
-	{
-		case k_ESteamNetworkingConfig_Int32:
-			*pVal = *(int32*)pArg;
-			break;
-
-		case k_ESteamNetworkingConfig_Int64:
-		{
-			int64 arg = *(int64*)pArg;
-			if ( (int32)arg != arg )
-				return false; // Cannot truncate!
-			*pVal = (int32)arg;
-			break;
-		}
-
-		case k_ESteamNetworkingConfig_Float:
-			*pVal = (int32)floor( *(float*)pArg + .5f );
-			break;
-
-		case k_ESteamNetworkingConfig_String:
-		{
-			int x;
-			if ( sscanf( (const char *)pArg, "%d", &x ) != 1 )
-				return false;
-			*pVal = x;
-			break;
-		}
-
-		default:
-			return false;
-	}
-
-	return true;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 static bool AssignConfigValueTyped( int64 *pVal, ESteamNetworkingConfigDataType eDataType, const void *pArg )
-{
-	switch ( eDataType )
-	{
-		case k_ESteamNetworkingConfig_Int32:
-			*pVal = *(int32*)pArg;
-			break;
-
-		case k_ESteamNetworkingConfig_Int64:
-		{
-			*pVal = *(int64*)pArg;
-			break;
-		}
-
-		case k_ESteamNetworkingConfig_Float:
-			*pVal = (int64)floor( *(float*)pArg + .5f );
-			break;
-
-		case k_ESteamNetworkingConfig_String:
-		{
-			long long x;
-			if ( sscanf( (const char *)pArg, "%lld", &x ) != 1 )
-				return false;
-			*pVal = (int64)x;
-			break;
-		}
-
-		default:
-			return false;
-	}
-
-	return true;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 static bool AssignConfigValueTyped( float *pVal, ESteamNetworkingConfigDataType eDataType, const void *pArg )
-{
-	switch ( eDataType )
-	{
-		case k_ESteamNetworkingConfig_Int32:
-			*pVal = (float)( *(int32*)pArg );
-			break;
-
-		case k_ESteamNetworkingConfig_Int64:
-		{
-			*pVal = (float)( *(int64*)pArg );
-			break;
-		}
-
-		case k_ESteamNetworkingConfig_Float:
-			*pVal = *(float*)pArg;
-			break;
-
-		case k_ESteamNetworkingConfig_String:
-		{
-			float x;
-			if ( sscanf( (const char *)pArg, "%f", &x ) != 1 )
-				return false;
-			*pVal = x;
-			break;
-		}
-
-		default:
-			return false;
-	}
-
-	return true;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 static bool AssignConfigValueTyped( std::string *pVal, ESteamNetworkingConfigDataType eDataType, const void *pArg )
-{
-	char temp[64];
-
-	switch ( eDataType )
-	{
-		case k_ESteamNetworkingConfig_Int32:
-			V_sprintf_safe( temp, "%d", *(int32*)pArg );
-			*pVal = temp;
-			break;
-
-		case k_ESteamNetworkingConfig_Int64:
-			V_sprintf_safe( temp, "%lld", (long long)*(int64*)pArg );
-			*pVal = temp;
-			break;
-
-		case k_ESteamNetworkingConfig_Float:
-			V_sprintf_safe( temp, "%g", *(float*)pArg );
-			*pVal = temp;
-			break;
-
-		case k_ESteamNetworkingConfig_String:
-			*pVal = (const char *)pArg;
-			break;
-
-		default:
-			return false;
-	}
-
-	return true;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 static bool AssignConfigValueTyped( void **pVal, ESteamNetworkingConfigDataType eDataType, const void *pArg )
-{
-	switch ( eDataType )
-	{
-		case k_ESteamNetworkingConfig_Ptr:
-			*pVal = *(void **)pArg;
-			break;
-
-		default:
-			return false;
-	}
-
-	return true;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 template<typename T>
 bool SetConfigValueTyped(
@@ -2090,88 +903,15 @@ bool SetConfigValueTyped(
 	intptr_t scopeObj,
 	ESteamNetworkingConfigDataType eDataType,
 	const void *pArg
-) {
-	ConnectionScopeLock connectionLock;
-	ConfigValue<T> *pVal = EvaluateScopeConfigValue<T>( pEntry, eScopeType, scopeObj, connectionLock );
-	if ( !pVal )
-		return false;
-
-	// Locked values cannot be changed
-	if ( pVal->IsLocked() )
-		return false;
-
-	// Clearing the value?
-	if ( pArg == nullptr )
-	{
-		if ( eScopeType == k_ESteamNetworkingConfig_Global )
-		{
-			auto *pGlobal = (typename GlobalConfigValueBase<T>::Value *)( pVal );
-			Assert( pGlobal->m_pInherit == nullptr );
-			Assert( pGlobal->IsSet() );
-			pGlobal->m_data = pGlobal->m_defaultValue;
-		}
-		else if ( eScopeType == k_ESteamNetworkingConfig_Connection && pEntry->m_eValue == k_ESteamNetworkingConfig_ConnectionUserData )
-		{
-			// Once this is set, we cannot clear it or inherit it.
-			SpewError( "Cannot clear connection user data\n" );
-			return false;
-		}
-		else
-		{
-			Assert( pVal->m_pInherit );
-			pVal->m_eState = ConfigValueBase::kENotSet;
-		}
-		return true;
-	}
-
-	// Call type-specific method to set it
-	if ( !AssignConfigValueTyped( &pVal->m_data, eDataType, pArg ) )
-		return false;
-
-	// Mark it as set
-	pVal->m_eState = ConfigValueBase::kESet;
-
-	// Apply limits
-	pEntry->Clamp<T>( pVal->m_data );
-
-	// OK
-	return true;
-}
+) { __builtin_trap() /* STUB: not implemented */; }
 
 template<typename T>
 ESteamNetworkingGetConfigValueResult ReturnConfigValueTyped( const T &data, void *pData, size_t *cbData )
-{
-	ESteamNetworkingGetConfigValueResult eResult;
-	if ( !pData || *cbData < sizeof(T) )
-	{
-		eResult = k_ESteamNetworkingGetConfigValue_BufferTooSmall;
-	}
-	else
-	{
-		*(T*)pData = data;
-		eResult = k_ESteamNetworkingGetConfigValue_OK;
-	}
-	*cbData = sizeof(T);
-	return eResult;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 template<>
 ESteamNetworkingGetConfigValueResult ReturnConfigValueTyped<std::string>( const std::string &data, void *pData, size_t *cbData )
-{
-	size_t l = data.length() + 1;
-	ESteamNetworkingGetConfigValueResult eResult;
-	if ( !pData || *cbData < l )
-	{
-		eResult = k_ESteamNetworkingGetConfigValue_BufferTooSmall;
-	}
-	else
-	{
-		memcpy( pData, data.c_str(), l );
-		eResult = k_ESteamNetworkingGetConfigValue_OK;
-	}
-	*cbData = l;
-	return eResult;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 template<typename T>
 ESteamNetworkingGetConfigValueResult GetConfigValueTyped(
@@ -2179,311 +919,64 @@ ESteamNetworkingGetConfigValueResult GetConfigValueTyped(
 	ESteamNetworkingConfigScope eScopeType,
 	intptr_t scopeObj,
 	void *pResult, size_t *cbResult
-) {
-	ConnectionScopeLock connectionLock;
-	ConfigValue<T> *pVal = EvaluateScopeConfigValue<T>( pEntry, eScopeType, scopeObj, connectionLock );
-	if ( !pVal )
-	{
-		*cbResult = 0;
-		return k_ESteamNetworkingGetConfigValue_BadScopeObj;
-	}
-
-	// Remember if it was set at this level
-	bool bValWasSet = pVal->IsSet();
-
-	// Find the place where the actual value comes from
-	while ( !pVal->IsSet() )
-	{
-		Assert( pVal->m_pInherit );
-		pVal = static_cast<ConfigValue<T> *>( pVal->m_pInherit );
-	}
-
-	// Call type-specific method to return it
-	ESteamNetworkingGetConfigValueResult eResult = ReturnConfigValueTyped( pVal->m_data, pResult, cbResult );
-	if ( eResult == k_ESteamNetworkingGetConfigValue_OK && !bValWasSet )
-		eResult = k_ESteamNetworkingGetConfigValue_OKInherited;
-	return eResult;
-}
+) { __builtin_trap() /* STUB: not implemented */; }
 
 bool CSteamNetworkingUtils::SetConfigValue( ESteamNetworkingConfigValue eValue,
 	ESteamNetworkingConfigScope eScopeType, intptr_t scopeObj,
 	ESteamNetworkingConfigDataType eDataType, const void *pValue )
-{
-
-	// Check for special values
-	switch ( eValue )
-	{
-		case k_ESteamNetworkingConfig_MTU_DataSize:
-			SpewWarning( "MTU_DataSize is readonly" );
-			return false;
-
-		case k_ESteamNetworkingConfig_ConnectionUserData:
-		{
-
-			// We only need special handling when modifying a connection
-			if ( eScopeType != k_ESteamNetworkingConfig_Connection )
-				break;
-
-			// Process the user argument, maybe performing type conversion
-			int64 newData;
-			if ( !AssignConfigValueTyped( &newData, eDataType, pValue ) )
-				return false;
-
-			// Lookup the connection
-			ConnectionScopeLock connectionLock;
-			CSteamNetworkConnectionBase *pConn = GetConnectionByHandle( HSteamNetConnection( scopeObj ), connectionLock );
-			if ( !pConn )
-				return false;
-
-			// Set the data, possibly fixing up existing queued messages, etc
-			pConn->SetUserData( newData );
-			return true;
-		}
-
-	}
-
-	GlobalConfigValueEntry *pEntry = FindConfigValueEntry( eValue );
-	if ( pEntry == nullptr )
-		return false;
-
-	SteamNetworkingGlobalLock scopeLock( "SetConfigValue" );
-
-	switch ( pEntry->m_eDataType )
-	{
-		case k_ESteamNetworkingConfig_Int32: return SetConfigValueTyped<int32>( pEntry, eScopeType, scopeObj, eDataType, pValue );
-		case k_ESteamNetworkingConfig_Int64: return SetConfigValueTyped<int64>( pEntry, eScopeType, scopeObj, eDataType, pValue );
-		case k_ESteamNetworkingConfig_Float: return SetConfigValueTyped<float>( pEntry, eScopeType, scopeObj, eDataType, pValue );
-		case k_ESteamNetworkingConfig_String: return SetConfigValueTyped<std::string>( pEntry, eScopeType, scopeObj, eDataType, pValue );
-		case k_ESteamNetworkingConfig_Ptr: return SetConfigValueTyped<void *>( pEntry, eScopeType, scopeObj, eDataType, pValue );
-	}
-
-	Assert( false );
-	return false;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 ESteamNetworkingGetConfigValueResult CSteamNetworkingUtils::GetConfigValue(
 	ESteamNetworkingConfigValue eValue, ESteamNetworkingConfigScope eScopeType,
 	intptr_t scopeObj, ESteamNetworkingConfigDataType *pOutDataType,
 	void *pResult, size_t *cbResult )
-{
-	// Take the global lock.
-	SteamNetworkingGlobalLock scopeLock( "GetConfigValue" );
-
-	if ( eValue == k_ESteamNetworkingConfig_MTU_DataSize )
-	{
-		int32 MTU_packetsize;
-		size_t cbMTU_packetsize = sizeof(MTU_packetsize);
-		ESteamNetworkingGetConfigValueResult rFetch = GetConfigValueTyped<int32>( &GlobalConfig::MTU_PacketSize, eScopeType, scopeObj, &MTU_packetsize, &cbMTU_packetsize );
-		if ( rFetch < 0 )
-			return rFetch;
-
-		int32 MTU_DataSize = std::max( 0, MTU_packetsize - k_cbSteamNetworkingSocketsNoFragmentHeaderReserve );
-		ESteamNetworkingGetConfigValueResult rStore = ReturnConfigValueTyped<int32>( MTU_DataSize, pResult, cbResult );
-		if ( rStore != k_ESteamNetworkingGetConfigValue_OK )
-			return rStore;
-		return rFetch;
-	}
-
-	GlobalConfigValueEntry *pEntry = FindConfigValueEntry( eValue );
-	if ( pEntry == nullptr )
-		return k_ESteamNetworkingGetConfigValue_BadValue;
-
-	if ( pOutDataType )
-		*pOutDataType = pEntry->m_eDataType;
-
-	switch ( pEntry->m_eDataType )
-	{
-		case k_ESteamNetworkingConfig_Int32: return GetConfigValueTyped<int32>( pEntry, eScopeType, scopeObj, pResult, cbResult );
-		case k_ESteamNetworkingConfig_Int64: return GetConfigValueTyped<int64>( pEntry, eScopeType, scopeObj, pResult, cbResult );
-		case k_ESteamNetworkingConfig_Float: return GetConfigValueTyped<float>( pEntry, eScopeType, scopeObj, pResult, cbResult );
-		case k_ESteamNetworkingConfig_String: return GetConfigValueTyped<std::string>( pEntry, eScopeType, scopeObj, pResult, cbResult );
-		case k_ESteamNetworkingConfig_Ptr: return GetConfigValueTyped<void *>( pEntry, eScopeType, scopeObj, pResult, cbResult );
-	}
-
-	Assert( false ); // FIXME
-	return k_ESteamNetworkingGetConfigValue_BadValue;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 static bool BEnumerateConfigValue( const GlobalConfigValueEntry *pVal, bool bEnumerateDevVars )
-{
-	if ( pVal->m_eDataType == k_ESteamNetworkingConfig_Ptr )
-		return false;
-
-	switch  ( pVal->m_eValue )
-	{
-		// Never enumerate these
-		case k_ESteamNetworkingConfig_SymmetricConnect:
-		case k_ESteamNetworkingConfig_LocalVirtualPort:
-		case k_ESteamNetworkingConfig_ConnectionUserData:
-		//case k_ESteamNetworkingConfig_EnumerateDevVars:
-			return false;
-
-		// Dev var?
-		case k_ESteamNetworkingConfig_IP_AllowWithoutAuth:
-		case k_ESteamNetworkingConfig_Unencrypted:
-		case k_ESteamNetworkingConfig_SDRClient_FakeClusterPing:
-			return bEnumerateDevVars;
-	}
-
-	return true;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 const char *CSteamNetworkingUtils::GetConfigValueInfo( ESteamNetworkingConfigValue eValue, ESteamNetworkingConfigDataType *pOutDataType, ESteamNetworkingConfigScope *pOutScope )
-{
-	const GlobalConfigValueEntry *pVal = FindConfigValueEntry( eValue );
-	if ( pVal == nullptr )
-		return nullptr;
-
-	if ( pOutDataType )
-		*pOutDataType = pVal->m_eDataType;
-	if ( pOutScope )
-		*pOutScope = pVal->m_eScope;
-
-	return pVal->m_pszName;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 ESteamNetworkingConfigValue CSteamNetworkingUtils::IterateGenericEditableConfigValues( ESteamNetworkingConfigValue eCurrent, bool bEnumerateDevVars )
-{
-	const GlobalConfigValueEntry *p;
-	if ( eCurrent == k_ESteamNetworkingConfig_Invalid )
-	{
-		p = s_vecConfigValueTable[0];
-	}
-	else
-	{
-		p = FindConfigValueEntry( eCurrent );
-		if ( p )
-			p = p->m_pNextEntry;
-	}
-
-	while ( p )
-	{
-		if ( BEnumerateConfigValue( p, bEnumerateDevVars ) )
-			return p->m_eValue;
-		p = p->m_pNextEntry;
-	}
-	return k_ESteamNetworkingConfig_Invalid;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 
 void CSteamNetworkingUtils::SteamNetworkingIPAddr_ToString( const SteamNetworkingIPAddr &addr, char *buf, size_t cbBuf, bool bWithPort )
-{
-	::SteamNetworkingIPAddr_ToString( &addr, buf, cbBuf, bWithPort );
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 bool CSteamNetworkingUtils::SteamNetworkingIPAddr_ParseString( SteamNetworkingIPAddr *pAddr, const char *pszStr )
-{
-	return ::SteamNetworkingIPAddr_ParseString( pAddr, pszStr );
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 void CSteamNetworkingUtils::SteamNetworkingIdentity_ToString( const SteamNetworkingIdentity &identity, char *buf, size_t cbBuf )
-{
-	return ::SteamNetworkingIdentity_ToString( &identity, buf, cbBuf );
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 bool CSteamNetworkingUtils::SteamNetworkingIdentity_ParseString( SteamNetworkingIdentity *pIdentity, const char *pszStr )
-{
-	return ::SteamNetworkingIdentity_ParseString( pIdentity, sizeof(SteamNetworkingIdentity), pszStr );
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 ESteamNetworkingFakeIPType CSteamNetworkingUtils::GetIPv4FakeIPType( uint32 nIPv4 )
-{
-	return SteamNetworkingSocketsLib::GetIPv4FakeIPType( nIPv4 );
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 EResult CSteamNetworkingUtils::GetRealIdentityForFakeIP( const SteamNetworkingIPAddr &fakeIP, SteamNetworkingIdentity *pOutRealIdentity )
-{
-	// Not supported without Steam
-	return k_EResultDisabled;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 ESteamNetworkingFakeIPType CSteamNetworkingUtils::SteamNetworkingIPAddr_GetFakeIPType( const SteamNetworkingIPAddr &addr )
-{
-	#ifdef STEAMNETWORKINGSOCKETS_ENABLE_FAKEIP
-		return ::SteamNetworkingIPAddr_GetFakeIPType( &addr );
-	#else
-		return k_ESteamNetworkingFakeIPType_NotFake;
-	#endif
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 AppId_t CSteamNetworkingUtils::GetAppID()
-{
-	return m_nAppID;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 void CSteamNetworkingUtils::TEST_ResetSelf()
-{
-	m_nAppID = 0;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 time_t CSteamNetworkingUtils::GetTimeSecure()
-{
-	// Trusting local user's clock!
-	return time(nullptr);
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 const char *CSteamNetworkingUtils::GetBuildString()
-{
-	#if defined( STEAMNETWORKINGSOCKETS_OPENSOURCE )
-		return "opensource " __DATE__ " " __TIME__;
-	#elif defined( STEAMNETWORKINGSOCKETS_STANDALONELIB )
-		return "lib " __DATE__ " " __TIME__;
-	#elif defined( STEAMNETWORKINGSOCKETS_STEAMCLIENT )
-		return "steam "
-		#ifdef BRANCH_MAIN
-			"(main) "
-		#elif !defined( BRANCH_REL_CLIENT )
-			"(branch?) "
-		#endif
-		__DATE__ " " __TIME__;
-	#elif defined( STEAMNETWORKINGSOCKETS_STREAMINGCLIENT )
-		return "stream "
-		#ifdef BRANCH_MAIN
-			"(main) "
-		#elif !defined( BRANCH_REL_CLIENT )
-			"(branch?) "
-		#endif
-		__DATE__ " " __TIME__;
-	#else
-		#error "Huh?"
-	#endif
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 const char *CSteamNetworkingUtils::GetPlatformString()
-{
-	#if IsNintendoSwitch()
-		return "nswitch";
-	#elif IsXboxScarlett()
-		return "scarlett";
-	#elif defined( _STADIA )
-		// Not sure if this works.
-		return "stadia";
-	#elif IsXboxOne()
-		return "xbone";
-	#elif IsPS4()
-		return "ps4";
-	#elif IsPS5()
-		return "ps5";
-	#elif IsTVOS()
-		return "tvos";
-	#elif IsIOS()
-		return "ios";
-	#elif IsOSX()
-		return "osx";
-	#elif IsAndroid()
-		return "android";
-	#elif defined( _WINDOWS )
-		return "windows";
-	#elif IsLinux()
-		return "linux";
-	#elif IsFreeBSD()
-		return "freebsd";
-	#elif IsOpenBSD()
-		return "openbsd";
-	#else
-		#error "Unknown platform"
-	#endif
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 } // namespace SteamNetworkingSocketsLib
 using namespace SteamNetworkingSocketsLib;
@@ -2499,58 +992,21 @@ using namespace SteamNetworkingSocketsLib;
 static CSteamNetworkingSockets *s_pSteamNetworkingSockets = nullptr;
 
 STEAMNETWORKINGSOCKETS_INTERFACE bool GameNetworkingSockets_Init( const SteamNetworkingIdentity *pIdentity, SteamNetworkingErrMsg &errMsg )
-{
-	SteamNetworkingGlobalLock lock( "GameNetworkingSockets_Init" );
-
-	// Already initted?
-	if ( s_pSteamNetworkingSockets )
-	{
-		AssertMsg( false, "GameNetworkingSockets_init called multiple times?" );
-		return true;
-	}
-
-	// Init basic functionality
-	CSteamNetworkingSockets *pSteamNetworkingSockets = new CSteamNetworkingSockets( ( CSteamNetworkingUtils *)SteamNetworkingUtils() );
-	if ( !pSteamNetworkingSockets->BInitGameNetworkingSockets( pIdentity, errMsg ) )
-	{
-		pSteamNetworkingSockets->Destroy();
-		return false;
-	}
-
-	s_pSteamNetworkingSockets = pSteamNetworkingSockets;
-	return true;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 STEAMNETWORKINGSOCKETS_INTERFACE void GameNetworkingSockets_Kill()
-{
-	SteamNetworkingGlobalLock lock( "GameNetworkingSockets_Kill" );
-	if ( s_pSteamNetworkingSockets )
-	{
-		s_pSteamNetworkingSockets->Destroy();
-		s_pSteamNetworkingSockets = nullptr;
-	}
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 STEAMNETWORKINGSOCKETS_INTERFACE ISteamNetworkingSockets *SteamNetworkingSockets_LibV12()
-{
-	return s_pSteamNetworkingSockets;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 STEAMNETWORKINGSOCKETS_INTERFACE ISteamNetworkingUtils *SteamNetworkingUtils_LibV4()
-{
-	static CSteamNetworkingUtils s_utils;
-	return &s_utils;
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 #ifdef STEAMNETWORKINGSOCKETS_ENABLE_STEAMNETWORKINGMESSAGES
 
 STEAMNETWORKINGSOCKETS_INTERFACE ISteamNetworkingMessages* SteamNetworkingMessages_LibV2()
-{
-	if ( !s_pSteamNetworkingSockets )
-		return nullptr;
-
-	return s_pSteamNetworkingSockets->GetSteamNetworkingMessages();
-}
+{ __builtin_trap() /* STUB: not implemented */; }
 
 #endif//STEAMNETWORKINGSOCKETS_ENABLE_STEAMNETWORKINGMESSAGES
 
